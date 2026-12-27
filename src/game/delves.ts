@@ -5,8 +5,14 @@ import type {
   PlayerState,
   RealmRegionId,
 } from '../../shared/types.js';
-import { getRealmByIndex, getRegionById } from '../../shared/world.js';
+import {
+  TRAVEL_PACES,
+  getRealmByIndex,
+  getRegionById,
+  inferItemSchool,
+} from '../../shared/world.js';
 import { computeDerivedStats } from './engine.js';
+import { advanceWorldTime, getAdjustedTimeCost } from './calamity.js';
 
 interface DelveTemplate {
   id: string;
@@ -118,7 +124,10 @@ function computeDeepSuccessChance(player: PlayerState, nextDepth: 2 | 3): number
     Math.round((derived.heart - 20) * 0.25);
   const destinyBonus =
     player.destiny.tag === 'gambler' || player.destiny.tag === 'lucky' ? 8 : 0;
-  return Math.round(Math.max(24, Math.min(92, base + statBoost + destinyBonus)));
+  const paceBonus = TRAVEL_PACES[player.travelPace]?.delveBonus ?? 0;
+  return Math.round(
+    Math.max(20, Math.min(95, base + statBoost + destinyBonus + derived.delveBonus + paceBonus)),
+  );
 }
 
 export function startDelve(player: PlayerState): DelveState {
@@ -149,6 +158,7 @@ export interface DelveStepResult {
   body: string;
   deltaSummary: string[];
   tone: ChronicleEntry['tone'];
+  triggeredCalamityFinale?: boolean;
 }
 
 export function pushDeeperInDelve(player: PlayerState): DelveStepResult {
@@ -158,11 +168,12 @@ export function pushDeeperInDelve(player: PlayerState): DelveStepResult {
   }
   const tpl = DELVE_TEMPLATES[delve.regionId] ?? DELVE_TEMPLATES.qingyun;
   const nextDepth = (delve.depth + 1) as 2 | 3;
+  const chanceNow = computeDeepSuccessChance(player, nextDepth);
   const rolled = Math.random() * 100;
-  const succeeded = rolled < delve.deepRiskChance;
+  const succeeded = rolled < chanceNow;
 
   if (!succeeded) {
-    // 失手撤退：损失 55% 暂存战利品并略损心境，但保命逃脱
+    const yearsCost = getAdjustedTimeCost(2, player.travelPace);
     const keptQi = Math.round(delve.lootQi * 0.45);
     const keptStones = Math.round(delve.lootStones * 0.45);
     const region = getRegionById(delve.regionId);
@@ -170,31 +181,32 @@ export function pushDeeperInDelve(player: PlayerState): DelveStepResult {
     const body = `你试图闯入第 ${nextDepth} 层，却触发了潜藏的古修杀阵！千钧一发之际你弃去大半战利品催动遁光冲出秘境，好在保住性命，仍带回了一小部分收获。`;
     const entry: ChronicleEntry = {
       id: `delve-fail-${Date.now().toString(36)}`,
-      age: player.age + 2,
+      age: player.age + yearsCost,
       regionName: region.name,
       title: headline,
       summary: body,
       tone: 'peril',
     };
-    const nextPlayer: PlayerState = {
+    const baseNext: PlayerState = {
       ...player,
       qi: player.qi + keptQi,
       spiritStones: player.spiritStones + keptStones,
       heart: Math.max(6, player.heart - 4),
-      age: player.age + 2,
       activeDelve: null,
       chronicle: [entry, ...player.chronicle].slice(0, 60),
       turnCount: player.turnCount + 1,
       opportunitiesMet: player.opportunitiesMet + 1,
     };
+    const timeRes = advanceWorldTime(baseNext, yearsCost);
     return {
-      nextPlayer,
+      nextPlayer: timeRes.nextPlayer,
       finished: true,
       succeeded: false,
       headline,
       body,
-      deltaSummary: [`带回修为 +${keptQi}`, `带回灵石 +${keptStones}`, '心境 -4'],
+      deltaSummary: [`带回修为 +${keptQi}`, `带回灵石 +${keptStones}`, '心境 -4', `耗时 ${yearsCost} 年`],
       tone: 'peril',
+      triggeredCalamityFinale: timeRes.triggeredCalamityFinale,
     };
   }
 
@@ -205,7 +217,9 @@ export function pushDeeperInDelve(player: PlayerState): DelveStepResult {
   const nextLootStones = delve.lootStones + bonusStones;
 
   if (nextDepth === 3) {
-    const relic = tpl.deepRelic(player.realmIndex);
+    const yearsCost = getAdjustedTimeCost(2, player.travelPace);
+    const rawRelic = tpl.deepRelic(player.realmIndex);
+    const relic: ArtifactItem = { ...rawRelic, school: inferItemSchool(rawRelic) };
     const alreadyHas = player.items.some((i) => i.name === relic.name);
     const derived = computeDerivedStats(player);
     const finalQi = Math.round((nextLootQi + (alreadyHas ? 180 : 0)) * (1 + derived.qiRateBonus / 100));
@@ -218,41 +232,42 @@ export function pushDeeperInDelve(player: PlayerState): DelveStepResult {
 
     const entry: ChronicleEntry = {
       id: `delve-win-${Date.now().toString(36)}`,
-      age: player.age + 2,
+      age: player.age + yearsCost,
       regionName: region.name,
       title: headline,
       summary: body,
       tone: 'fortune',
     };
 
-    const nextPlayer: PlayerState = {
+    const baseNext: PlayerState = {
       ...player,
       qi: player.qi + finalQi,
       spiritStones: player.spiritStones + nextLootStones,
       luck: player.luck + 4,
-      age: player.age + 2,
       items: nextItems,
       activeDelve: null,
       chronicle: [entry, ...player.chronicle].slice(0, 60),
       turnCount: player.turnCount + 1,
       opportunitiesMet: player.opportunitiesMet + 1,
     };
+    const timeRes = advanceWorldTime(baseNext, yearsCost);
 
-    const deltaSummary = [`修为 +${finalQi}`, `灵石 +${nextLootStones}`, '气运 +4'];
+    const deltaSummary = [`修为 +${finalQi}`, `灵石 +${nextLootStones}`, '气运 +4', `耗时 ${yearsCost} 年`];
     if (!alreadyHas) deltaSummary.push(`获宝「${relic.name}」`);
 
     return {
-      nextPlayer,
+      nextPlayer: timeRes.nextPlayer,
       finished: true,
       succeeded: true,
       headline,
       body,
       deltaSummary,
       tone: 'fortune',
+      triggeredCalamityFinale: timeRes.triggeredCalamityFinale,
     };
   }
 
-  // 抵达第 2 层，玩家可继续抉择见好就收还是冲第 3 层终极秘宝
+  // 抵达第 2 层
   const nextDelve: DelveState = {
     ...delve,
     depth: 2,
@@ -285,6 +300,7 @@ export function retreatFromDelve(player: PlayerState): DelveStepResult {
   if (!delve) {
     throw new Error('No active delve');
   }
+  const yearsCost = getAdjustedTimeCost(1, player.travelPace);
   const derived = computeDerivedStats(player);
   const finalQi = Math.round(delve.lootQi * (1 + derived.qiRateBonus / 100));
   const region = getRegionById(delve.regionId);
@@ -292,32 +308,33 @@ export function retreatFromDelve(player: PlayerState): DelveStepResult {
   const body = `你深谙「过犹不及」之道，在第 ${delve.depth} 层止步收手，带着满满战利品从容撤出秘境，道心愈发沉稳。`;
   const entry: ChronicleEntry = {
     id: `delve-exit-${Date.now().toString(36)}`,
-    age: player.age + 1,
+    age: player.age + yearsCost,
     regionName: region.name,
     title: headline,
     summary: body,
     tone: 'insight',
   };
 
-  const nextPlayer: PlayerState = {
+  const baseNext: PlayerState = {
     ...player,
     qi: player.qi + finalQi,
     spiritStones: player.spiritStones + delve.lootStones,
     heart: player.heart + 3,
-    age: player.age + 1,
     activeDelve: null,
     chronicle: [entry, ...player.chronicle].slice(0, 60),
     turnCount: player.turnCount + 1,
     opportunitiesMet: player.opportunitiesMet + 1,
   };
+  const timeRes = advanceWorldTime(baseNext, yearsCost);
 
   return {
-    nextPlayer,
+    nextPlayer: timeRes.nextPlayer,
     finished: true,
     succeeded: true,
     headline,
     body,
-    deltaSummary: [`修为 +${finalQi}`, `灵石 +${delve.lootStones}`, '心境 +3'],
+    deltaSummary: [`修为 +${finalQi}`, `灵石 +${delve.lootStones}`, '心境 +3', `耗时 ${yearsCost} 年`],
     tone: 'insight',
+    triggeredCalamityFinale: timeRes.triggeredCalamityFinale,
   };
 }

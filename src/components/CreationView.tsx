@@ -1,16 +1,21 @@
 import { useState } from 'react';
-import { RefreshCw, Compass } from 'lucide-react';
+import { RefreshCw, Compass, Hourglass } from 'lucide-react';
 import type {
+  CalamityScenarioId,
+  DaoPathId,
   DestinyTrait,
   PlayerState,
   ReincarnationState,
   SpiritRoot,
 } from '../../shared/types.js';
 import {
+  CALAMITY_SCENARIOS,
+  DAO_PATHS,
   DESTINY_TRAITS,
   ORIGINS,
   REINCARNATION_BOONS,
   SPIRIT_ROOTS,
+  getDaoPathById,
   getRealmByIndex,
 } from '../../shared/world.js';
 import { getAllEncounterDefs } from '../game/encounters.js';
@@ -22,6 +27,8 @@ interface CreationViewProps {
   onStartNew: (params: {
     name: string;
     originId: string;
+    daoPathId: DaoPathId;
+    calamityScenarioId: CalamityScenarioId;
     spiritRoot: SpiritRoot;
     destiny: DestinyTrait;
     boonIds: Array<'luck' | 'comprehension' | 'lifespan' | 'stones'>;
@@ -53,6 +60,9 @@ export function CreationView({
 }: CreationViewProps) {
   const [name, setName] = useState(() => pickRandom(RANDOM_NAMES));
   const [originId, setOriginId] = useState(ORIGINS[0].id);
+  const [daoPathId, setDaoPathId] = useState<DaoPathId>('sword');
+  const [calamityScenarioId, setCalamityScenarioId] =
+    useState<CalamityScenarioId>('standard_360');
   const [spiritRoot, setSpiritRoot] = useState<SpiritRoot>(() => pickRandom(SPIRIT_ROOTS));
   const [destiny, setDestiny] = useState<DestinyTrait>(() => pickRandom(DESTINY_TRAITS));
   const [rerolls, setRerolls] = useState(0);
@@ -60,6 +70,7 @@ export function CreationView({
     Array<'luck' | 'comprehension' | 'lifespan' | 'stones'>
   >([]);
 
+  const selectedPath = getDaoPathById(daoPathId);
   const totalEncounters = getAllEncounterDefs().length;
   const spentCost = selectedBoons.reduce((sum, id) => {
     const b = REINCARNATION_BOONS.find((x) => x.id === id);
@@ -86,6 +97,8 @@ export function CreationView({
     onStartNew({
       name: name.trim() || '无名散修',
       originId,
+      daoPathId,
+      calamityScenarioId,
       spiritRoot,
       destiny,
       boonIds: selectedBoons,
@@ -114,11 +127,11 @@ export function CreationView({
         <div className="hero-title-block">
           <h1 className="hero-h1">仙问</h1>
           <p className="hero-sub">
-            步步皆机缘，念念生因果。游历五大秘境、闯三重雷劫、偶遇前人洞府，亲手写下属于自己的飞升传奇。
+            三百六十载纪元大劫将至。立正统仙门、太古魔道、慈悲佛门、荒古妖修或洪荒炼体之志，掌光阴节律、铸本命重宝，殊途同归证道长生。
           </p>
         </div>
 
-        <form className="creation-scroll" onSubmit={handleSubmit}>
+        <form className="creation-scroll creation-scroll-wide" onSubmit={handleSubmit}>
           <div>
             <div className="field-group">
               <label className="field-label" htmlFor="dao-name">
@@ -145,7 +158,56 @@ export function CreationView({
             </div>
 
             <div className="field-group">
-              <span className="field-label">尘世出身（决定初始本命奇物）</span>
+              <span className="field-label">立道宗脉（七大道统，殊途同归，局内亦可兼修双道）</span>
+              <div className="dao-path-grid" role="radiogroup" aria-label="立道宗脉">
+                {DAO_PATHS.map((path) => {
+                  const active = daoPathId === path.id;
+                  return (
+                    <button
+                      key={path.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      className={`dao-path-card ${active ? 'active' : ''}`}
+                      onClick={() => setDaoPathId(path.id)}
+                    >
+                      <img
+                        src={path.artPath}
+                        alt={path.shortLabel}
+                        className="dao-path-emblem"
+                      />
+                      <div className="dao-path-card-body">
+                        <div className="dao-path-card-head">
+                          <span className="dao-path-short">{path.shortLabel}</span>
+                          <span className="dao-path-group">{path.sectGroup}</span>
+                        </div>
+                        <div className="dao-path-card-sub">{path.title}</div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="dao-path-detail">
+                <div className="dao-path-detail-head">
+                  <strong>{selectedPath.name}</strong>
+                  <span>本命初承「{selectedPath.starterItem.name}」</span>
+                </div>
+                <p className="origin-desc" style={{ margin: '4px 0' }}>
+                  {selectedPath.description}
+                </p>
+                <p className="dao-path-passive">
+                  <span>【{selectedPath.passiveTitle}】</span>
+                  {selectedPath.passiveSummary}
+                </p>
+                <p className="dao-path-calamity-note">
+                  大劫应对：{selectedPath.calamityTrait}
+                </p>
+              </div>
+            </div>
+
+            <div className="field-group">
+              <span className="field-label">尘世出身（额外携带一件初始奇物）</span>
               <div className="origin-radio-list" role="radiogroup" aria-label="尘世出身">
                 {ORIGINS.map((o) => (
                   <label key={o.id} className="origin-option">
@@ -170,6 +232,38 @@ export function CreationView({
 
           <div className="destiny-panel">
             <div>
+              <div className="destiny-section">
+                <div className="destiny-section-head">
+                  <span className="field-label">
+                    <Hourglass size={13} style={{ verticalAlign: '-2px', marginRight: 4 }} />
+                    纪元时间剧本
+                  </span>
+                </div>
+                <div className="scenario-list" role="radiogroup" aria-label="纪元剧本">
+                  {CALAMITY_SCENARIOS.map((sc) => {
+                    const active = calamityScenarioId === sc.id;
+                    return (
+                      <button
+                        key={sc.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        className={`scenario-card ${active ? 'active' : ''}`}
+                        onClick={() => setCalamityScenarioId(sc.id)}
+                      >
+                        <div className="scenario-card-top">
+                          <span className="scenario-name">{sc.name}</span>
+                          <span className="scenario-tag tabular-nums">{sc.tag}</span>
+                        </div>
+                        <p className="origin-desc" style={{ margin: '4px 0 0' }}>
+                          {sc.summary}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <div className="destiny-section">
                 <div className="destiny-section-head">
                   <span className="field-label">先天灵根</span>

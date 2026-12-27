@@ -14,30 +14,44 @@ import {
   Copy,
   Check,
   Send,
+  Hourglass,
+  Star,
+  Shield,
 } from 'lucide-react';
 import type {
   ActiveEncounter,
+  CalamityScenarioId,
   CaveFate,
   CaveLegacy,
   CreateCavePayload,
+  DaoPathId,
   DestinyTrait,
   EncounterChoice,
   HallRecord,
+  MeditationDuration,
   PlayerState,
   RealmRegionId,
   ReincarnationState,
   SpiritRoot,
   SystemStatusResponse,
+  TravelPace,
 } from '../shared/types.js';
 import {
+  CALAMITY_STAGES,
   MAX_EQUIPPED_SLOTS,
+  MEDITATION_OPTIONS,
   REGIONS,
+  TRAVEL_PACES,
+  getCalamityScenarioById,
+  getDaoPathById,
   getRealmByIndex,
   getRegionById,
+  inferItemSchool,
 } from '../shared/world.js';
 import { pickBuiltinEncounter } from './game/encounters.js';
 import {
   attemptSmallBreakthrough,
+  bindNatalItem,
   buildCaveEncounter,
   clearSavedPlayer,
   computeDerivedStats,
@@ -48,13 +62,20 @@ import {
   isChoiceAvailable,
   loadSavedPlayer,
   loadUserGeminiKey,
-  meditateOnce,
+  meditateForYears,
   refineArtifact,
   resolveEncounterChoice,
   savePlayer,
   saveUserGeminiKey,
+  setTravelPace,
   toggleEquipItem,
+  travelToRegion,
 } from './game/engine.js';
+import {
+  getAdjustedTimeCost,
+  getDelayCalamityInfo,
+  performDelayCalamity,
+} from './game/calamity.js';
 import { pushDeeperInDelve, retreatFromDelve, startDelve } from './game/delves.js';
 import {
   beginTribulation,
@@ -93,6 +114,7 @@ import { SettingsModal } from './components/SettingsModal.js';
 import { RefineModal } from './components/RefineModal.js';
 import { TribulationStage } from './components/TribulationStage.js';
 import { DelveStage } from './components/DelveStage.js';
+import { SceneViewport } from './components/SceneViewport.js';
 
 interface StageFeedback {
   headline: string;
@@ -126,12 +148,10 @@ export default function App() {
   const [showRefineModal, setShowRefineModal] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
 
-  // 洞府继承后的可选「后辈敬香寄语」
   const [pendingCaveNote, setPendingCaveNote] = useState<{ caveId: string; caveName: string } | null>(null);
   const [noteDraft, setNoteDraft] = useState('');
   const [noteSubmitting, setNoteSubmitting] = useState(false);
 
-  // 结局轮回道果与判词复制状态
   const [earnedDaoTip, setEarnedDaoTip] = useState<number | null>(null);
   const [copiedVerse, setCopiedVerse] = useState(false);
 
@@ -179,6 +199,8 @@ export default function App() {
     if (!player.hallSubmitted) {
       updatedPlayer = { ...updatedPlayer, hallSubmitted: true };
       const r = getRealmByIndex(updatedPlayer.realmIndex);
+      const daoPath = getDaoPathById(updatedPlayer.daoPathId);
+      const scenario = getCalamityScenarioById(updatedPlayer.calamity?.scenarioId);
       void publishHallRecord({
         daoName: updatedPlayer.name,
         status: updatedPlayer.status === 'ascended' ? 'ascended' : 'fallen',
@@ -187,6 +209,8 @@ export default function App() {
         age: updatedPlayer.age,
         spiritRootName: updatedPlayer.spiritRoot.name,
         destinyName: updatedPlayer.destiny.name,
+        daoPathName: daoPath.name,
+        calamityLabel: scenario.name,
         opportunitiesMet: updatedPlayer.opportunitiesMet,
         endingTitle: updatedPlayer.endingTitle || '仙途留芳',
         verseSummary: verse.join(''),
@@ -201,6 +225,7 @@ export default function App() {
   const realm = useMemo(() => (player ? getRealmByIndex(player.realmIndex) : null), [player]);
   const region = useMemo(() => (player ? getRegionById(player.currentRegion) : null), [player]);
   const breakthrough = useMemo(() => (player ? getBreakthroughInfo(player) : null), [player]);
+  const delayInfo = useMemo(() => (player ? getDelayCalamityInfo(player) : null), [player]);
 
   const filteredCaves = useMemo(
     () => (caveFilter === 'all' ? caves : caves.filter((c) => c.regionId === caveFilter)),
@@ -219,6 +244,8 @@ export default function App() {
   const handleStartNew = (params: {
     name: string;
     originId: string;
+    daoPathId: DaoPathId;
+    calamityScenarioId: CalamityScenarioId;
     spiritRoot: SpiritRoot;
     destiny: DestinyTrait;
     boonIds: Array<'luck' | 'comprehension' | 'lifespan' | 'stones'>;
@@ -230,22 +257,30 @@ export default function App() {
     const fresh = createNewPlayer({
       name: params.name,
       originId: params.originId,
+      daoPathId: params.daoPathId,
+      calamityScenarioId: params.calamityScenarioId,
       spiritRoot: params.spiritRoot,
       destiny: params.destiny,
       boonIds: params.boonIds,
     });
+    const path = getDaoPathById(fresh.daoPathId);
     playChime();
     setPlayer(fresh);
     setActiveEncounter(null);
     setPendingCaveNote(null);
     setEarnedDaoTip(null);
     setFeedback({
-      headline: '初踏仙途 · 机缘始生',
-      body: `晨雾漫过青云山麓，你身怀${fresh.spiritRoot.name}与「${fresh.destiny.name}」命格正式启程。点击「御风游历」可寻访因果奇遇、闯连环秘境或偶遇前人洞府。`,
+      headline: `初踏仙途 · 立道${path.shortLabel}`,
+      body: `晨雾漫过青云山麓，你立志修习「${path.name}」，身怀${fresh.spiritRoot.name}与「${fresh.destiny.name}」命格启程。${
+        fresh.calamity.enabled
+          ? `距此界纪元大劫仅余 ${fresh.calamity.totalYears} 载，请善用行道节奏与三档闭关！`
+          : '此世无灭世大劫，可从容问道长生。'
+      }`,
       deltaSummary: [
         `起始灵石 ${fresh.spiritStones}`,
-        `本命灵槽已御使「${fresh.items[0].name}」`,
-      ],
+        `本命法宝「${fresh.items[0].name}」`,
+        `出身奇物「${fresh.items[1]?.name ?? ''}」`,
+      ].filter(Boolean),
       tone: 'insight',
     });
     setBannerNotice('');
@@ -270,18 +305,36 @@ export default function App() {
     setBannerNotice('');
   };
 
+  const handleChangePace = (pace: TravelPace) => {
+    if (!player || player.status !== 'alive') return;
+    playPluck();
+    setPlayer(setTravelPace(player, pace));
+  };
+
   const handleSwitchRegion = (regionId: RealmRegionId) => {
     if (!player || player.status !== 'alive' || stageLocked) return;
+    if (player.currentRegion === regionId) return;
     const target = getRegionById(regionId);
     if (player.realmIndex < target.minRealmIndex) return;
     playPluck();
-    setPlayer({ ...player, currentRegion: regionId });
-    setFeedback({
-      headline: `御风迁徙 · 抵达${target.name}`,
-      body: `${target.atmosphere} 此地盛产：${target.specialties}。`,
-      deltaSummary: [`当前地域：${target.name}`, target.dangerLabel],
-      tone: 'neutral',
-    });
+    const res = travelToRegion(player, regionId);
+    setPlayer(res.nextPlayer);
+    if (res.triggeredCalamityFinale) {
+      playThunder();
+      setThunderFlashKey((k) => k + 1);
+      setFeedback(null);
+    } else {
+      setFeedback({
+        headline: `御风迁徙 · 抵达${target.name}`,
+        body: `${target.atmosphere} 此地盛产：${target.specialties}。`,
+        deltaSummary: [
+          `当前地域：${target.name}`,
+          `赶路耗时 ${res.yearsSpent} 年`,
+          target.dangerLabel,
+        ],
+        tone: 'neutral',
+      });
+    }
     setMobileSection('stage');
   };
 
@@ -294,14 +347,12 @@ export default function App() {
 
     const roll = Math.random();
 
-    // 18% 概率触发 2-3 步连环秘境探索（贪心 vs 止盈）
     if (roll < 0.18) {
       const delve = startDelve(player);
       setPlayer({ ...player, activeDelve: delve });
       return;
     }
 
-    // 18% 概率自然偶遇尚未踏足的前辈洞府遗泽
     if (roll < 0.36) {
       setBusyAction('explore');
       try {
@@ -323,7 +374,6 @@ export default function App() {
       setBusyAction(null);
     }
 
-    // 12% 概率触发天机推演奇遇
     if (roll >= 0.88) {
       await handleOracleEncounter();
       return;
@@ -387,18 +437,39 @@ export default function App() {
     }
   };
 
-  const handleMeditate = () => {
+  const handleMeditate = (duration: MeditationDuration) => {
     if (!player || player.status !== 'alive' || stageLocked || busyAction) return;
     playPluck();
     setBannerNotice('');
     setPendingCaveNote(null);
-    const result = meditateOnce(player);
+    const result = meditateForYears(player, duration);
     setPlayer(result.nextPlayer);
+    if (result.triggeredCalamityFinale) {
+      playThunder();
+      setThunderFlashKey((k) => k + 1);
+      setFeedback(null);
+    } else {
+      setFeedback({
+        headline: result.headline,
+        body: result.body,
+        deltaSummary: result.deltaSummary,
+        tone: result.tone,
+      });
+    }
+  };
+
+  const handleDelayCalamity = () => {
+    if (!player || !delayInfo?.canDelay || stageLocked || busyAction) return;
+    playChime();
+    setBannerNotice('');
+    setPendingCaveNote(null);
+    const res = performDelayCalamity(player);
+    setPlayer(res.nextPlayer);
     setFeedback({
-      headline: result.headline,
-      body: result.body,
-      deltaSummary: result.deltaSummary,
-      tone: result.tone,
+      headline: res.headline,
+      body: res.body,
+      deltaSummary: res.deltaSummary,
+      tone: res.tone,
     });
   };
 
@@ -419,12 +490,17 @@ export default function App() {
     if (result.succeeded) playAscend();
     else playThunder();
     setPlayer(result.nextPlayer);
-    setFeedback({
-      headline: result.headline,
-      body: result.body,
-      deltaSummary: result.deltaSummary,
-      tone: result.tone,
-    });
+    if (result.triggeredCalamityFinale) {
+      setThunderFlashKey((k) => k + 1);
+      setFeedback(null);
+    } else {
+      setFeedback({
+        headline: result.headline,
+        body: result.body,
+        deltaSummary: result.deltaSummary,
+        tone: result.tone,
+      });
+    }
   };
 
   const handleTribulationAction = (action: TribulationActionId) => {
@@ -450,7 +526,11 @@ export default function App() {
     if (res.succeeded) playChime();
     else playThunder();
     setPlayer(res.nextPlayer);
-    if (res.finished) {
+    if (res.triggeredCalamityFinale) {
+      playThunder();
+      setThunderFlashKey((k) => k + 1);
+      setFeedback(null);
+    } else if (res.finished) {
       setFeedback({
         headline: res.headline,
         body: res.body,
@@ -465,12 +545,18 @@ export default function App() {
     playPluck();
     const res = retreatFromDelve(player);
     setPlayer(res.nextPlayer);
-    setFeedback({
-      headline: res.headline,
-      body: res.body,
-      deltaSummary: res.deltaSummary,
-      tone: res.tone,
-    });
+    if (res.triggeredCalamityFinale) {
+      playThunder();
+      setThunderFlashKey((k) => k + 1);
+      setFeedback(null);
+    } else {
+      setFeedback({
+        headline: res.headline,
+        body: res.body,
+        deltaSummary: res.deltaSummary,
+        tone: res.tone,
+      });
+    }
   };
 
   const handleChoose = async (choice: EncounterChoice) => {
@@ -481,18 +567,25 @@ export default function App() {
 
     setPlayer(outcome.nextPlayer);
     setActiveEncounter(null);
-    setFeedback({
-      headline: `${activeEncounter.title} · ${outcome.succeeded ? '得偿所愿' : '波折犹存'}`,
-      body: outcome.resultText,
-      deltaSummary: outcome.deltaSummary,
-      tone: outcome.tone,
-      sourceNote:
-        activeEncounter.source === 'ai-gemini'
-          ? '由 Gemini 天机直连推演'
-          : activeEncounter.source === 'cave'
-            ? '已刻名于洞府遗泽录'
-            : undefined,
-    });
+
+    if (outcome.triggeredCalamityFinale) {
+      playThunder();
+      setThunderFlashKey((k) => k + 1);
+      setFeedback(null);
+    } else {
+      setFeedback({
+        headline: `${activeEncounter.title} · ${outcome.succeeded ? '得偿所愿' : '波折犹存'}`,
+        body: outcome.resultText,
+        deltaSummary: outcome.deltaSummary,
+        tone: outcome.tone,
+        sourceNote:
+          activeEncounter.source === 'ai-gemini'
+            ? '由 Gemini 天机直连推演'
+            : activeEncounter.source === 'cave'
+              ? '已刻名于洞府遗泽录'
+              : undefined,
+      });
+    }
 
     if (outcome.claimedCaveId) {
       setPendingCaveNote({
@@ -533,6 +626,14 @@ export default function App() {
     if (res.notice) setBannerNotice(res.notice);
   };
 
+  const handleBindNatal = (itemId: string) => {
+    if (!player) return;
+    playChime();
+    const res = bindNatalItem(player, itemId);
+    setPlayer(res.nextPlayer);
+    setBannerNotice(res.notice);
+  };
+
   const handleRefine = (targetId: string, sacrificeId: string) => {
     if (!player) return { error: '尚未入仙途' };
     const res = refineArtifact(player, targetId, sacrificeId);
@@ -562,12 +663,16 @@ export default function App() {
       const nextEquipped = sacrificedItemId
         ? player.equippedItemIds.filter((id) => id !== sacrificedItemId)
         : player.equippedItemIds;
+      const nextNatal = sacrificedItemId && player.natalItemId === sacrificedItemId
+        ? nextEquipped[0]
+        : player.natalItemId;
 
       const updated: PlayerState = {
         ...player,
         spiritStones: Math.max(0, player.spiritStones - payload.spiritStonesLeft),
         items: nextItems,
         equippedItemIds: nextEquipped,
+        natalItemId: nextNatal,
         publishedCaveId: created.id,
         publishedCaveName: created.caveName,
         legacyPublished: true,
@@ -626,10 +731,17 @@ export default function App() {
 
   const qiPercent = Math.min(100, Math.round((player.qi / realm.qiRequired) * 100));
   const agePercent = Math.min(100, Math.round((player.age / player.maxAge) * 100));
+  const calPercent =
+    player.calamity.enabled && player.calamity.totalYears > 0
+      ? Math.max(0, Math.min(100, Math.round((player.calamity.remainingYears / player.calamity.totalYears) * 100)))
+      : 100;
+  const eraInfo = CALAMITY_STAGES[player.calamity.stageId] ?? CALAMITY_STAGES.prosperous;
   const karmaList = Object.values(player.karmaFlags);
   const equippedSet = new Set(player.equippedItemIds || []);
   const refinableCount = player.items.filter((i) => !i.consumable).length;
   const endingVerse = player.endingVerse ?? generateLifeVerse(player);
+  const exploreYears = getAdjustedTimeCost(1, player.travelPace);
+  const regionTravelYears = getAdjustedTimeCost(2, player.travelPace);
 
   return (
     <div>
@@ -641,10 +753,20 @@ export default function App() {
 
         <div className="topbar-meta tabular-nums">
           <span>{player.name}</span>
+          <span style={{ color: 'var(--accent-gold)' }}>{derived.daoPath.shortLabel}</span>
           <span>{realm.name}</span>
           <span>
             寿元 {player.age} / {player.maxAge} 岁
           </span>
+          {player.calamity.enabled && (
+            <span
+              className={`topbar-calamity stage-${player.calamity.stageId}`}
+              title={eraInfo.description}
+            >
+              <Hourglass size={13} />
+              大劫余 {player.calamity.remainingYears} 年
+            </span>
+          )}
           <span>灵石 {player.spiritStones}</span>
         </div>
 
@@ -722,15 +844,31 @@ export default function App() {
           </button>
         </div>
 
-        {/* 左侧：道身玉简与五大秘境 */}
+        {/* 左侧：道身玉简、大道羁绊与五大秘境 */}
         <aside className={`panel-column ${mobileSection !== 'profile' ? 'mobile-hidden' : ''}`}>
           <section className="panel-section">
-            <h2 className="daoist-name">{player.name}</h2>
-            <p className="daoist-sub">
-              {player.origin} · {player.spiritRoot.name}
-            </p>
-            <p className="daoist-sub" style={{ color: 'var(--accent-gold)' }}>
+            <div className="daoist-hero-row">
+              <img
+                src={derived.daoPath.artPath}
+                alt={derived.daoPath.shortLabel}
+                className="daoist-emblem"
+              />
+              <div>
+                <h2 className="daoist-name">{player.name}</h2>
+                <p className="daoist-sub" style={{ color: 'var(--accent-jade)' }}>
+                  {derived.daoPath.name}
+                </p>
+                <p className="daoist-sub">
+                  {player.origin} · {player.spiritRoot.name}
+                </p>
+              </div>
+            </div>
+            <p className="daoist-sub" style={{ color: 'var(--accent-gold)', marginTop: 6 }}>
               命格：{player.destiny.name}（{player.destiny.title}）
+            </p>
+            <p className="dao-passive-inline">
+              <strong>【{derived.daoPath.passiveTitle}】</strong>
+              {derived.daoPath.passiveSummary}
             </p>
 
             <div className="progress-block">
@@ -759,6 +897,25 @@ export default function App() {
                 <div className="progress-fill-age" style={{ width: `${agePercent}%` }} />
               </div>
             </div>
+
+            {player.calamity.enabled && (
+              <div className="progress-block">
+                <div className="progress-row tabular-nums">
+                  <span className="progress-label">
+                    纪元末劫 · {eraInfo.name}
+                  </span>
+                  <span className={`progress-value calamity-val-${player.calamity.stageId}`}>
+                    余 {player.calamity.remainingYears} / {player.calamity.totalYears} 年
+                  </span>
+                </div>
+                <div className="progress-track">
+                  <div
+                    className={`progress-fill-calamity stage-${player.calamity.stageId}`}
+                    style={{ width: `${calPercent}%` }}
+                  />
+                </div>
+              </div>
+            )}
           </section>
 
           <section className="panel-section">
@@ -792,30 +949,99 @@ export default function App() {
                 </span>
               </div>
               <div className="stat-cell">
-                <span className="stat-cell-label">修炼增速</span>
-                <span className="stat-cell-value jade">+{derived.qiRateBonus}%</span>
+                <span className="stat-cell-label">修炼 / 渡劫</span>
+                <span className="stat-cell-value jade">
+                  +{derived.qiRateBonus}% / {derived.tribulationBonus >= 0 ? `+${derived.tribulationBonus}%` : `${derived.tribulationBonus}%`}
+                </span>
               </div>
             </div>
           </section>
 
+          {/* 流派共鸣与本命法宝 */}
           <section className="panel-section">
-            <h3 className="section-heading">游历地域</h3>
+            <h3 className="section-heading">
+              <span>流派共鸣与本命</span>
+              <span className="field-label">殊途同归</span>
+            </h3>
+            {derived.natalInfo.item ? (
+              <div className="natal-card">
+                <div className="natal-card-head">
+                  <span>
+                    <Star size={12} style={{ verticalAlign: '-1px', marginRight: 4 }} />
+                    本命：{derived.natalInfo.item.name}
+                  </span>
+                  <span className="tabular-nums">温养 {derived.natalInfo.growth}/4 重</span>
+                </div>
+                <div className="origin-desc">
+                  {derived.natalInfo.resonant
+                    ? '本命共鸣已激活（与主道/灵根相契，渡劫与修炼额外增幅）'
+                    : '每突破一大境界自动免费温养升重'}
+                </div>
+              </div>
+            ) : (
+              <p className="origin-desc" style={{ margin: '0 0 8px' }}>
+                可在右侧「行囊」中指定 1 件本命法宝随境界成长。
+              </p>
+            )}
+
+            <div className="synergy-list">
+              {derived.synergies.length === 0 ? (
+                <p className="origin-desc" style={{ margin: 0 }}>
+                  灵槽御使 2 件同流派激活小共鸣，3~4 件激活大共鸣，2+2 触发混元双修。
+                </p>
+              ) : (
+                <>
+                  {derived.synergies.map((syn) => (
+                    <div key={syn.school} className={`synergy-pill tier-${syn.tier}`}>
+                      <div className="synergy-pill-top">
+                        <strong>
+                          {syn.shortLabel} ×{syn.count} · {syn.title}
+                        </strong>
+                        <span>{syn.tier === 3 ? '大共鸣' : '小共鸣'}</span>
+                      </div>
+                      <div className="origin-desc">{syn.summary}</div>
+                    </div>
+                  ))}
+                  {derived.isDualPath && derived.dualPathLabel && (
+                    <div className="synergy-pill tier-dual">
+                      <div className="synergy-pill-top">
+                        <strong>混元双修 · {derived.dualPathLabel}</strong>
+                        <span>2+2 特效</span>
+                      </div>
+                      <div className="origin-desc">修炼 +10%，气运 +6，渡劫 +6%</div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+
+          <section className="panel-section">
+            <h3 className="section-heading">
+              <span>游历地域</span>
+              <span className="field-label tabular-nums">跨区 {regionTravelYears} 年</span>
+            </h3>
             <div className="region-list">
               {REGIONS.map((r) => {
                 const locked = player.realmIndex < r.minRealmIndex;
                 const reqRealm = getRealmByIndex(r.minRealmIndex);
+                const isCurrent = player.currentRegion === r.id;
                 return (
                   <button
                     key={r.id}
                     type="button"
                     disabled={locked || stageLocked || player.status !== 'alive'}
-                    className={`region-row ${player.currentRegion === r.id ? 'active' : ''}`}
+                    className={`region-row ${isCurrent ? 'active' : ''}`}
                     onClick={() => handleSwitchRegion(r.id)}
                   >
                     <div>
                       <div className="region-row-name">{r.name}</div>
                       <div className="region-row-meta">
-                        {locked ? `需达 ${reqRealm.name} 开启` : r.dangerLabel}
+                        {locked
+                          ? `需达 ${reqRealm.name} 开启`
+                          : isCurrent
+                            ? `${r.dangerLabel} · 当前所在`
+                            : `${r.dangerLabel} · 赶路 ${regionTravelYears} 年`}
                       </div>
                     </div>
                   </button>
@@ -825,19 +1051,43 @@ export default function App() {
           </section>
         </aside>
 
-        {/* 中央：主游历舞台与仙途纪事 */}
+        {/* 中央：水墨画卷视窗 + 时间控制 + 主游历舞台 + 仙途纪事 */}
         <main className={`stage-column ${mobileSection !== 'stage' ? 'mobile-hidden' : ''}`}>
-          <section className="region-banner">
-            <div className="region-banner-bg" aria-hidden="true" />
-            <div className="region-banner-scrim" aria-hidden="true" />
-            <div className="region-banner-inner">
-              <div className="region-banner-head">
-                <h1 className="region-title">{region.name}</h1>
-                <span className="region-sub">{region.subtitle}</span>
-              </div>
-              <p className="region-desc">{region.atmosphere}</p>
+          <section className="stage-visual-card">
+            <SceneViewport player={player} activeEncounter={activeEncounter} />
 
-              {player.status === 'alive' && (
+            {player.status === 'alive' && (
+              <div className="stage-controls-wrap">
+                {/* 行道节奏控制条 */}
+                <div className="pace-strip">
+                  <span className="pace-strip-label">
+                    <Hourglass size={13} />
+                    行道节奏
+                  </span>
+                  <div className="pace-pills" role="radiogroup" aria-label="行道节奏">
+                    {(Object.keys(TRAVEL_PACES) as TravelPace[]).map((paceId) => {
+                      const pInfo = TRAVEL_PACES[paceId];
+                      const active = player.travelPace === paceId;
+                      return (
+                        <button
+                          key={paceId}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          disabled={stageLocked}
+                          className={`pace-pill-btn ${active ? 'active' : ''}`}
+                          onClick={() => handleChangePace(paceId)}
+                          title={pInfo.shortDesc}
+                        >
+                          <span>{pInfo.name}</span>
+                          <small>{pInfo.shortDesc}</small>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 核心游历与三档闭关控制栏 */}
                 <div className="action-bar">
                   <button
                     type="button"
@@ -846,45 +1096,74 @@ export default function App() {
                     onClick={() => void handleExplore()}
                   >
                     <Compass size={17} />
-                    {busyAction === 'explore' ? '正在感应机缘…' : '御风游历'}
+                    {busyAction === 'explore' ? '正在感应机缘…' : `御风游历（约 ${exploreYears} 年）`}
                   </button>
 
-                  <div className="segmented-actions" role="group" aria-label="修仙辅助动作">
-                    <button
-                      type="button"
-                      className="segmented-btn"
-                      disabled={stageLocked || Boolean(busyAction)}
-                      onClick={handleMeditate}
-                    >
-                      <Wind size={15} />
-                      闭关参悟
-                    </button>
-                    <button
-                      type="button"
-                      className="segmented-btn"
-                      disabled={stageLocked || Boolean(busyAction)}
-                      onClick={() => void handleSenseCave()}
-                      title="消耗 30 灵石，主动感应未踏足的前人洞府"
-                    >
-                      <Landmark size={15} />
-                      {busyAction === 'cave' ? '寻迹中…' : '灵识寻迹'}
-                    </button>
-                    <button
-                      type="button"
-                      className="segmented-btn"
-                      disabled={stageLocked || Boolean(busyAction)}
-                      onClick={() => void handleOracleEncounter()}
-                      title="触发混合 AI 天机推演专属奇遇"
-                    >
-                      <Sparkles size={15} />
-                      {busyAction === 'oracle' ? '推演天机…' : '窥探天机'}
-                    </button>
+                  <div className="segmented-actions" role="group" aria-label="三档闭关修炼">
+                    {MEDITATION_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.years}
+                        type="button"
+                        className="segmented-btn"
+                        disabled={stageLocked || Boolean(busyAction)}
+                        onClick={() => handleMeditate(opt.years)}
+                        title={`${opt.subtitle} · 消耗 ${opt.years} 年寿元与大劫倒计时`}
+                      >
+                        <Wind size={14} />
+                        {opt.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
-              )}
 
-              {bannerNotice && <div className="inline-notice">{bannerNotice}</div>}
-            </div>
+                <div className="action-sub-bar">
+                  <button
+                    type="button"
+                    className="secondary-btn compact-btn"
+                    disabled={stageLocked || Boolean(busyAction)}
+                    onClick={() => void handleSenseCave()}
+                    title="消耗 30 灵石，主动感应未踏足的前人洞府"
+                  >
+                    <Landmark size={14} />
+                    {busyAction === 'cave' ? '寻迹中…' : '灵识寻迹（30灵石）'}
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-btn compact-btn"
+                    disabled={stageLocked || Boolean(busyAction)}
+                    onClick={() => void handleOracleEncounter()}
+                    title="触发混合 AI 天机推演专属奇遇"
+                  >
+                    <Sparkles size={14} />
+                    {busyAction === 'oracle' ? '推演天机…' : '窥探天机'}
+                  </button>
+                  {player.calamity.enabled && delayInfo && (
+                    <button
+                      type="button"
+                      className="secondary-btn compact-btn delay-btn"
+                      disabled={stageLocked || Boolean(busyAction) || !delayInfo.canDelay}
+                      onClick={handleDelayCalamity}
+                      title={
+                        delayInfo.canDelay
+                          ? `消耗 ${delayInfo.costStones} 灵石布下镇界延劫阵，为世间延缓大劫 +${delayInfo.yearsGain} 年`
+                          : delayInfo.reason
+                      }
+                    >
+                      <Shield size={14} />
+                      {delayInfo.remainingUses > 0
+                        ? `镇界延劫（+${delayInfo.yearsGain}年 / ${delayInfo.costStones}灵石 · 余${delayInfo.remainingUses}次）`
+                        : '镇界延劫（已达极限）'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {bannerNotice && (
+              <div className="inline-notice" style={{ margin: '0 20px 16px' }}>
+                {bannerNotice}
+              </div>
+            )}
           </section>
 
           {/* 破境 / 三重雷劫提示条 */}
@@ -893,7 +1172,7 @@ export default function App() {
               <div>
                 <h2 className="breakthrough-title">
                   {breakthrough.isFinalAscension
-                    ? '大乘圆满 · 九霄三重飞升天劫已至'
+                    ? `大乘圆满 · 九霄三重飞升天劫已至（${derived.daoPath.ascensionTitle}）`
                     : breakthrough.requiresTribulation
                       ? `大境圆满 · 开启三重雷劫冲刺「${breakthrough.nextRealm?.name}」`
                       : `气海盈满 · 可破境晋升「${breakthrough.nextRealm?.name}」`}
@@ -901,7 +1180,7 @@ export default function App() {
                 <p className="breakthrough-sub tabular-nums">
                   {breakthrough.requiresTribulation
                     ? '三重雷劫可临场调度本命法宝、护心丹、过往善因护道，甚至引紫雷淬体搏逆天造化。'
-                    : `当前破境成算约 ${breakthrough.chance}%`}
+                    : `当前破境成算约 ${breakthrough.chance}%（耗时 1 年）`}
                 </p>
               </div>
               <button type="button" className="primary-cta gold-cta" onClick={handleBreakthrough}>
@@ -971,7 +1250,7 @@ export default function App() {
             </section>
           )}
 
-          {/* 三重雷劫临场博弈舞台 */}
+          {/* 三重雷劫 / 终末灭世劫临场博弈舞台 */}
           {player.activeTribulation && (
             <TribulationStage
               player={player}
@@ -984,12 +1263,13 @@ export default function App() {
           {player.activeDelve && (
             <DelveStage
               delve={player.activeDelve}
+              pace={player.travelPace}
               onPushDeeper={handleDelvePush}
               onRetreat={handleDelveRetreat}
             />
           )}
 
-          {/* 常规 / 洞府 / AI 奇遇舞台 */}
+          {/* 常规 / 洞府 / 纪元异象 / AI 奇遇舞台 */}
           {activeEncounter && (
             <section className="encounter-stage scroll-reveal" aria-live="polite">
               <div className="encounter-header">
@@ -1020,7 +1300,8 @@ export default function App() {
               <div className="choice-list">
                 {activeEncounter.choices.map((choice) => {
                   const avail = isChoiceAvailable(choice, player, derived);
-                  const chance = estimateChoiceChance(choice, derived);
+                  const chance = estimateChoiceChance(choice, derived, player.travelPace);
+                  const costYears = getAdjustedTimeCost(choice.successDelta.age ?? 1, player.travelPace);
                   return (
                     <button
                       key={choice.id}
@@ -1034,9 +1315,11 @@ export default function App() {
                         {!avail.ok ? (
                           <span className="choice-chance blocked">{avail.reason}</span>
                         ) : chance !== null ? (
-                          <span className="choice-chance tabular-nums">胜算约 {chance}%</span>
+                          <span className="choice-chance tabular-nums">
+                            胜算约 {chance}% · {costYears}年
+                          </span>
                         ) : (
-                          <span className="choice-chance">必成</span>
+                          <span className="choice-chance tabular-nums">必成 · {costYears}年</span>
                         )}
                       </div>
                       <span className="choice-hint">{choice.hint}</span>
@@ -1168,7 +1451,7 @@ export default function App() {
                 <div className="list-entry" style={{ paddingTop: 6 }}>
                   <div className="list-entry-head">
                     <span className="field-label tabular-nums">
-                      本命灵槽 {player.equippedItemIds.length}/{MAX_EQUIPPED_SLOTS}（仅御使中生效）
+                      本命灵槽 {player.equippedItemIds.length}/{MAX_EQUIPPED_SLOTS}（可凑流派羁绊）
                     </span>
                     <button
                       type="button"
@@ -1184,15 +1467,28 @@ export default function App() {
 
                 {player.items.map((item) => {
                   const isEquipped = equippedSet.has(item.id);
-                  const eff = getEffectiveItemBonuses(item);
+                  const isNatal = player.natalItemId === item.id;
+                  const schoolInfo = getDaoPathById(inferItemSchool(item));
+                  const eff = getEffectiveItemBonuses(item, isNatal ? (player.natalGrowth ?? 0) : 0);
                   return (
-                    <div key={item.id} className="list-entry">
+                    <div key={item.id} className={`list-entry ${isNatal ? 'natal-entry' : ''}`}>
                       <div className="list-entry-head">
                         <span className="list-entry-title">
+                          {isNatal && (
+                            <Star
+                              size={12}
+                              style={{
+                                color: 'var(--accent-gold)',
+                                verticalAlign: '-1px',
+                                marginRight: 4,
+                              }}
+                            />
+                          )}
                           {item.name}
                           {item.refineLevel ? ` +${item.refineLevel}` : ''}
                         </span>
                         <span className={`rarity-text ${item.rarity}`}>
+                          {!item.consumable ? `${schoolInfo.shortLabel} · ` : ''}
                           {item.rarity} · {item.kind}
                         </span>
                       </div>
@@ -1206,19 +1502,32 @@ export default function App() {
                             eff.heart ? `心境 +${eff.heart}` : '',
                             eff.tribulation ? `渡劫 +${eff.tribulation}%` : '',
                             item.consumable ? '渡劫护道丹药' : '',
+                            isNatal ? `本命温养 ${player.natalGrowth ?? 0}/4` : '',
                             item.inheritedFrom ? `承自「${item.inheritedFrom}」` : '',
                           ]
                             .filter(Boolean)
                             .join(' · ')}
                         </span>
                         {!item.consumable && player.status === 'alive' && (
-                          <button
-                            type="button"
-                            className={`equip-toggle-btn ${isEquipped ? 'equipped' : ''}`}
-                            onClick={() => handleToggleEquip(item.id)}
-                          >
-                            {isEquipped ? '御使中' : '御使'}
-                          </button>
+                          <div className="item-btn-group">
+                            {!isNatal && (
+                              <button
+                                type="button"
+                                className="equip-toggle-btn natal-btn"
+                                onClick={() => handleBindNatal(item.id)}
+                                title="定为本命法宝（随大境界自动温养成长）"
+                              >
+                                定本命
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className={`equip-toggle-btn ${isEquipped ? 'equipped' : ''}`}
+                              onClick={() => handleToggleEquip(item.id)}
+                            >
+                              {isNatal ? '本命护体' : isEquipped ? '御使中' : '御使'}
+                            </button>
+                          </div>
                         )}
                       </div>
                     </div>
@@ -1338,6 +1647,11 @@ export default function App() {
                     <p className="list-entry-body tabular-nums">
                       {rec.endingTitle} · 享年 {rec.age} 岁 · 历机缘 {rec.opportunitiesMet} 桩
                     </p>
+                    {(rec.daoPathName || rec.calamityLabel) && (
+                      <div className="list-entry-foot" style={{ marginTop: 2 }}>
+                        {[rec.daoPathName, rec.calamityLabel].filter(Boolean).join(' · ')}
+                      </div>
+                    )}
                     <p className="cave-epitaph-inline">{rec.verseSummary}</p>
                     {rec.caveName && (
                       <div className="list-entry-foot">遗留洞府：「{rec.caveName}」</div>

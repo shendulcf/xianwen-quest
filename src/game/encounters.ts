@@ -1,6 +1,13 @@
-import type { ActiveEncounter, EncounterChoice, PlayerState, RealmRegionId } from '../../shared/types.js';
+import type {
+  ActiveEncounter,
+  CalamityStageId,
+  EncounterChoice,
+  PlayerState,
+  RealmRegionId,
+} from '../../shared/types.js';
 import { getRealmByIndex } from '../../shared/world.js';
 import { EXTRA_ENCOUNTER_POOL } from './encountersExtra.js';
+import { DAO_CALAMITY_ENCOUNTER_POOL } from './encountersDaoCalamity.js';
 
 export interface BuiltinEncounterDef {
   id: string;
@@ -15,6 +22,8 @@ export interface BuiltinEncounterDef {
   requireFlag?: string;
   /** 若指定则拥有该因果时不再触发 */
   forbidFlag?: string;
+  /** 若指定则仅在开启大劫且处于对应时代阶段时触发 */
+  requireCalamityStages?: CalamityStageId[];
   build: (player: PlayerState) => Omit<ActiveEncounter, 'id' | 'regionId' | 'source'>;
 }
 
@@ -1300,7 +1309,7 @@ export const ENCOUNTER_POOL: BuiltinEncounterDef[] = [
 ];
 
 export function getAllEncounterDefs(): BuiltinEncounterDef[] {
-  return [...ENCOUNTER_POOL, ...EXTRA_ENCOUNTER_POOL];
+  return [...ENCOUNTER_POOL, ...EXTRA_ENCOUNTER_POOL, ...DAO_CALAMITY_ENCOUNTER_POOL];
 }
 
 export function pickBuiltinEncounter(player: PlayerState): ActiveEncounter {
@@ -1313,6 +1322,10 @@ export function pickBuiltinEncounter(player: PlayerState): ActiveEncounter {
     if (def.maxRealm !== undefined && player.realmIndex > def.maxRealm) return false;
     if (def.requireFlag && !player.karmaFlags[def.requireFlag]) return false;
     if (def.forbidFlag && player.karmaFlags[def.forbidFlag]) return false;
+    if (def.requireCalamityStages) {
+      if (!player.calamity?.enabled) return false;
+      if (!def.requireCalamityStages.includes(player.calamity.stageId)) return false;
+    }
     if (!def.repeatable && player.seenEventIds.includes(def.id)) return false;
     return true;
   });

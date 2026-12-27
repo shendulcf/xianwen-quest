@@ -4,7 +4,7 @@ import type {
   ArtifactItem,
   PlayerState,
 } from '../shared/types.js';
-import { getRealmByIndex, getRegionById } from '../shared/world.js';
+import { CALAMITY_STAGES, getDaoPathById, getRealmByIndex, getRegionById } from '../shared/world.js';
 
 interface OracleRequestContext {
   player: PlayerState;
@@ -319,6 +319,10 @@ export async function generateAiEncounter(
 
   const realm = getRealmByIndex(ctx.player.realmIndex);
   const region = getRegionById(ctx.player.currentRegion);
+  const daoPath = getDaoPathById(ctx.player.daoPathId);
+  const calamityLine = ctx.player.calamity?.enabled
+    ? `${CALAMITY_STAGES[ctx.player.calamity.stageId]?.name ?? '纪元末劫'}（距灭世大劫余 ${ctx.player.calamity.remainingYears} 年）`
+    : '无劫自由纪元';
   const karmaList = Object.values(ctx.player.karmaFlags)
     .slice(-5)
     .map((k) => k.label)
@@ -332,6 +336,8 @@ export async function generateAiEncounter(
 
 修士信息：
 - 道号：${ctx.player.name}（出身：${ctx.player.origin}）
+- 主修大道：${daoPath.name}（${daoPath.title}）
+- 纪元大劫：${calamityLine}
 - 境界：${realm.name}（修为 ${ctx.player.qi}/${realm.qiRequired}）
 - 灵根：${ctx.player.spiritRoot.name}；命格：${ctx.player.destiny.name}
 - 属性：气运 ${ctx.player.luck}、悟性 ${ctx.player.comprehension}、心境 ${ctx.player.heart}、功德业力 ${ctx.player.karma}、灵石 ${ctx.player.spiritStones}

@@ -1309,15 +1309,613 @@ button:disabled {
   color: var(--accent-gold);
 }
 
+/* ==================== 水墨画卷视窗 & 纪元末劫 HUD ==================== */
+.stage-visual-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--line-subtle);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.scene-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 7.2;
+  min-height: 220px;
+  max-height: 320px;
+  overflow: hidden;
+  background: #0b1215;
+  border-bottom: 1px solid var(--line-subtle);
+}
+
+.scene-viewport-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  animation: sceneFadeIn 420ms var(--ease-out);
+  transition: filter 600ms var(--ease-out), transform 600ms var(--ease-out);
+}
+
+@keyframes sceneFadeIn {
+  from {
+    opacity: 0.28;
+    transform: scale(1.025);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.scene-viewport-tint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: background 600ms var(--ease-out);
+}
+
+.scene-viewport.era-prosperous .scene-viewport-tint {
+  background: radial-gradient(circle at 75% 25%, rgba(85, 179, 150, 0.08), transparent 62%);
+}
+
+.scene-viewport.era-omen .scene-viewport-tint {
+  background: radial-gradient(circle at 72% 24%, rgba(217, 170, 89, 0.16), rgba(18, 22, 26, 0.18) 70%);
+}
+
+.scene-viewport.era-decline .scene-viewport-tint {
+  background: linear-gradient(180deg, rgba(168, 72, 46, 0.22) 0%, rgba(16, 14, 18, 0.34) 100%);
+}
+
+.scene-viewport.era-apocalypse .scene-viewport-tint {
+  background:
+    radial-gradient(circle at 55% 20%, rgba(224, 68, 44, 0.32), transparent 58%),
+    linear-gradient(180deg, rgba(120, 24, 22, 0.26) 0%, rgba(12, 8, 10, 0.44) 100%);
+}
+
+.scene-viewport-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(10, 16, 19, 0.56) 0%, rgba(10, 16, 19, 0.06) 38%, rgba(10, 16, 19, 0.88) 100%),
+    radial-gradient(ellipse at center, transparent 58%, rgba(8, 13, 16, 0.52) 100%);
+}
+
+.scene-viewport-top {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px 0;
+}
+
+.scene-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 3px;
+  background: rgba(13, 21, 24, 0.72);
+  border: 1px solid rgba(235, 231, 219, 0.2);
+  backdrop-filter: blur(8px);
+  font-size: 0.78rem;
+  color: var(--text-primary);
+  letter-spacing: 0.06em;
+}
+
+.calamity-pill {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 6px 11px;
+  border-radius: 4px;
+  background: rgba(13, 21, 24, 0.78);
+  border: 1px solid rgba(235, 231, 219, 0.2);
+  backdrop-filter: blur(10px);
+  min-width: 162px;
+}
+
+.calamity-pill.stage-prosperous {
+  border-color: rgba(85, 179, 150, 0.42);
+}
+
+.calamity-pill.stage-omen {
+  border-color: rgba(217, 170, 89, 0.52);
+}
+
+.calamity-pill.stage-decline {
+  border-color: rgba(217, 107, 89, 0.62);
+}
+
+.calamity-pill.stage-apocalypse {
+  border-color: rgba(236, 78, 56, 0.85);
+  box-shadow: 0 0 18px rgba(200, 75, 49, 0.28);
+}
+
+.calamity-pill-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--text-primary);
+}
+
+.calamity-pill.stage-apocalypse .calamity-pill-head strong {
+  color: #ff8e78;
+}
+
+.calamity-pill.stage-decline .calamity-pill-head strong {
+  color: var(--accent-gold);
+}
+
+.calamity-pill-bar {
+  width: 100%;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(235, 231, 219, 0.14);
+  overflow: hidden;
+}
+
+.calamity-pill-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent-jade);
+  transition: width 320ms var(--ease-out);
+}
+
+.calamity-pill.stage-omen .calamity-pill-fill {
+  background: var(--accent-gold);
+}
+
+.calamity-pill.stage-decline .calamity-pill-fill {
+  background: #e07b4f;
+}
+
+.calamity-pill.stage-apocalypse .calamity-pill-fill {
+  background: #e84b38;
+}
+
+.calamity-pill-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.scene-viewport-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  padding: 0 20px 16px;
+}
+
+.scene-viewport-title {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 1.55rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-primary);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.72);
+}
+
+.scene-viewport-sub {
+  margin: 4px 0 0;
+  font-size: var(--text-sm);
+  color: rgba(238, 234, 224, 0.84);
+  max-width: 72ch;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+}
+
+/* ==================== 时间控制与行动区 ==================== */
+.stage-controls-wrap {
+  padding: 16px 20px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pace-strip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pace-strip-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.pace-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+}
+
+.pace-pill-btn {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 4px;
+  background: rgba(13, 21, 24, 0.52);
+  border: 1px solid var(--line-subtle);
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  transition: all 160ms var(--ease-out);
+}
+
+.pace-pill-btn small {
+  font-size: 0.73rem;
+  color: var(--text-faint);
+}
+
+.pace-pill-btn:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  color: var(--text-primary);
+}
+
+.pace-pill-btn.active {
+  background: rgba(85, 179, 150, 0.14);
+  border-color: rgba(85, 179, 150, 0.6);
+  color: var(--text-primary);
+}
+
+.pace-pill-btn.active small {
+  color: var(--accent-jade);
+}
+
+.action-sub-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.compact-btn {
+  padding: 6px 12px;
+  font-size: 0.82rem;
+}
+
+.delay-btn {
+  border-color: rgba(217, 170, 89, 0.36);
+  color: var(--accent-gold);
+}
+
+.delay-btn:hover:not(:disabled) {
+  border-color: rgba(217, 170, 89, 0.72);
+  background: rgba(217, 170, 89, 0.1);
+}
+
+.topbar-calamity {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 3px;
+  background: rgba(235, 231, 219, 0.06);
+  border: 1px solid var(--line-subtle);
+  color: var(--accent-jade);
+}
+
+.topbar-calamity.stage-omen {
+  color: var(--accent-gold);
+  border-color: rgba(217, 170, 89, 0.38);
+}
+
+.topbar-calamity.stage-decline,
+.topbar-calamity.stage-apocalypse {
+  color: #ff947d;
+  border-color: rgba(217, 107, 89, 0.56);
+  background: rgba(200, 75, 49, 0.14);
+}
+
+/* ==================== 创角页：七大道统 & 纪元剧本 ==================== */
+.creation-scroll-wide {
+  max-width: 1120px;
+}
+
+.dao-path-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.dao-path-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 8px 10px;
+  border-radius: 5px;
+  background: rgba(13, 21, 24, 0.56);
+  border: 1px solid var(--line-subtle);
+  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
+
+.dao-path-card:hover {
+  border-color: var(--line-strong);
+  background: rgba(24, 39, 45, 0.74);
+}
+
+.dao-path-card.active {
+  border-color: var(--accent-gold);
+  background: rgba(217, 170, 89, 0.12);
+}
+
+.dao-path-emblem {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(217, 170, 89, 0.42);
+  flex-shrink: 0;
+}
+
+.dao-path-card-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.dao-path-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.dao-path-short {
+  font-family: var(--font-serif);
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.dao-path-group {
+  font-size: 0.7rem;
+  color: var(--text-faint);
+}
+
+.dao-path-card-sub {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.dao-path-detail {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 5px;
+  border-left: 2px solid var(--accent-gold);
+  background: rgba(13, 21, 24, 0.58);
+}
+
+.dao-path-detail-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.88rem;
+  color: var(--accent-gold);
+}
+
+.dao-path-passive {
+  margin: 4px 0 0;
+  font-size: 0.8rem;
+  color: var(--accent-jade);
+}
+
+.dao-path-calamity-note {
+  margin: 3px 0 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.scenario-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.scenario-card {
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 5px;
+  background: rgba(13, 21, 24, 0.56);
+  border: 1px solid var(--line-subtle);
+  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
+
+.scenario-card:hover {
+  border-color: var(--line-strong);
+}
+
+.scenario-card.active {
+  border-color: var(--accent-cinnabar);
+  background: rgba(200, 75, 49, 0.12);
+}
+
+.scenario-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.scenario-name {
+  font-family: var(--font-serif);
+  font-weight: 700;
+  font-size: 0.94rem;
+  color: var(--text-primary);
+}
+
+.scenario-tag {
+  font-size: 0.74rem;
+  color: var(--accent-gold);
+}
+
+/* ==================== 左侧道身徽图、大劫条 & 羁绊面板 ==================== */
+.daoist-hero-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.daoist-emblem {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(217, 170, 89, 0.5);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+  flex-shrink: 0;
+}
+
+.dao-passive-inline {
+  margin: 6px 0 10px;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.dao-passive-inline strong {
+  color: var(--accent-jade);
+  font-weight: 600;
+}
+
+.progress-fill-calamity {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #4fa88d, #79ceb2);
+  transition: width 320ms var(--ease-out);
+}
+
+.progress-fill-calamity.stage-omen {
+  background: linear-gradient(90deg, #c6913d, #e7bf72);
+}
+
+.progress-fill-calamity.stage-decline {
+  background: linear-gradient(90deg, #c85d38, #e68c5d);
+}
+
+.progress-fill-calamity.stage-apocalypse {
+  background: linear-gradient(90deg, #b83228, #f0624f);
+}
+
+.calamity-val-decline,
+.calamity-val-apocalypse {
+  color: #ff947d;
+}
+
+.natal-card {
+  padding: 9px 11px;
+  border-radius: 5px;
+  background: rgba(217, 170, 89, 0.08);
+  border: 1px solid rgba(217, 170, 89, 0.34);
+  margin-bottom: 10px;
+}
+
+.natal-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--accent-gold);
+}
+
+.synergy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.synergy-pill {
+  padding: 7px 10px;
+  border-radius: 4px;
+  background: rgba(85, 179, 150, 0.08);
+  border: 1px solid rgba(85, 179, 150, 0.28);
+}
+
+.synergy-pill.tier-3 {
+  background: rgba(217, 170, 89, 0.1);
+  border-color: rgba(217, 170, 89, 0.45);
+}
+
+.synergy-pill.tier-dual {
+  background: rgba(156, 138, 242, 0.12);
+  border-color: rgba(156, 138, 242, 0.45);
+}
+
+.synergy-pill-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: var(--text-primary);
+}
+
+.synergy-pill-top span {
+  font-size: 0.72rem;
+  color: var(--accent-gold);
+}
+
+.natal-entry {
+  border-left: 2px solid var(--accent-gold);
+  padding-left: 10px;
+}
+
+.item-btn-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.natal-btn {
+  border-color: rgba(217, 170, 89, 0.42);
+  color: var(--accent-gold);
+}
+
+.calamity-finale-stage {
+  border-color: rgba(224, 78, 56, 0.65);
+  box-shadow: 0 0 28px rgba(200, 75, 49, 0.18);
+}
+
 @media (max-width: 780px) {
   .nav-btn-label {
     display: none;
   }
-  .boon-check-grid {
+  .boon-check-grid,
+  .dao-path-grid {
     grid-template-columns: 1fr;
   }
   .cave-note-row {
     flex-direction: column;
+  }
+  .scene-viewport {
+    aspect-ratio: 16 / 9;
+    min-height: 190px;
+  }
+  .scene-viewport-title {
+    font-size: 1.25rem;
+  }
+  .calamity-pill {
+    min-width: 132px;
+    padding: 5px 8px;
   }
 }
 

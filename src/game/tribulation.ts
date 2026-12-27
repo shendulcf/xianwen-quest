@@ -4,8 +4,15 @@ import type {
   PlayerState,
   TribulationState,
 } from '../../shared/types.js';
-import { REALM_STAGES, getRealmByIndex, getRegionById } from '../../shared/world.js';
-import { computeDerivedStats } from './engine.js';
+import {
+  REALM_STAGES,
+  getDaoPathById,
+  getRealmByIndex,
+  getRegionById,
+  inferItemSchool,
+} from '../../shared/world.js';
+import { applyMajorBreakthroughNatalGrowth, computeDerivedStats } from './engine.js';
+import { advanceWorldTime } from './calamity.js';
 
 export type TribulationActionId = 'artifact' | 'pill' | 'karma' | 'temper';
 
@@ -33,6 +40,21 @@ const BOLT_NAMES: Record<1 | 2 | 3, { name: string; desc: string }> = {
   },
 };
 
+const CALAMITY_BOLT_NAMES: Record<1 | 2 | 3, { name: string; desc: string }> = {
+  1: {
+    name: '第一劫 · 苍穹裂隙波',
+    desc: '万里苍穹撕开赤红裂隙，崩碎的灵脉洪流倒灌天地！需以本命灵槽与所修大道稳住界域根基。',
+  },
+  2: {
+    name: '第二劫 · 末法归墟潮',
+    desc: '天地灵气疯狂抽离，万物生机随之凋零，无数古修陨落残念化作心魔席卷识海。',
+  },
+  3: {
+    name: '第三劫 · 纪元寂灭雷',
+    desc: '终末纪元的最后一击轰然垂落！挡下此劫便能以身补天、重开灵气盛世并功成飞升！',
+  },
+};
+
 const GUARD_KARMA_KEYS = [
   'fox-repaid',
   'cleaned-blade',
@@ -44,8 +66,8 @@ const GUARD_KARMA_KEYS = [
   'smith-repaid',
 ];
 
-export function getBoltMeta(round: 1 | 2 | 3) {
-  return BOLT_NAMES[round];
+export function getBoltMeta(round: 1 | 2 | 3, isCalamityFinale = false) {
+  return isCalamityFinale ? CALAMITY_BOLT_NAMES[round] : BOLT_NAMES[round];
 }
 
 export function findKarmaGuard(player: PlayerState): { id: string; label: string } | null {
@@ -66,6 +88,7 @@ export function findTribulationPill(player: PlayerState): ArtifactItem | null {
 export function beginTribulation(player: PlayerState): PlayerState {
   const isFinalAscension = player.realmIndex >= REALM_STAGES.length - 1;
   const nextRealm = isFinalAscension ? undefined : getRealmByIndex(player.realmIndex + 1);
+  const daoPath = getDaoPathById(player.daoPathId);
   const derived = computeDerivedStats(player);
 
   const initialIntegrity = Math.min(
@@ -74,8 +97,9 @@ export function beginTribulation(player: PlayerState): PlayerState {
   );
 
   const state: TribulationState = {
-    targetRealmName: isFinalAscension ? '白日飞升 · 仙班' : (nextRealm?.name ?? '下一大境'),
+    targetRealmName: isFinalAscension ? daoPath.ascensionTitle : (nextRealm?.name ?? '下一大境'),
     isFinalAscension,
+    isCalamityFinale: false,
     round: 1,
     integrity: initialIntegrity,
     lightningBoon: 0,
@@ -93,17 +117,21 @@ export function getTribulationOptions(player: PlayerState): TribulationActionOpt
   const trib = player.activeTribulation;
   if (!trib) return [];
   const derived = computeDerivedStats(player);
+  const daoPath = derived.daoPath;
   const pill = findTribulationPill(player);
   const karmaGuard = findKarmaGuard(player);
 
   const roundPenalty = trib.round === 1 ? 0 : trib.round === 2 ? 8 : 14;
+  const finaleOffset = trib.isCalamityFinale ? Math.min(12, Math.max(-8, (player.realmIndex - 8) * 6)) : 0;
+
   const artifactChance = Math.round(
     Math.max(
-      34,
+      30,
       Math.min(
-        95,
+        96,
         66 -
           roundPenalty +
+          finaleOffset +
           Math.round((derived.comprehension - 20) * 0.35) +
           Math.round((derived.heart - 20) * 0.3) +
           derived.tribulationBonus,
@@ -111,15 +139,20 @@ export function getTribulationOptions(player: PlayerState): TribulationActionOpt
     ),
   );
 
+  const temperBonus =
+    (player.spiritRoot.tag === 'thunder' ? 18 : 0) +
+    (player.daoPathId === 'body' || player.daoPathId === 'demon' ? 10 : 0);
+
   const temperChance = Math.round(
     Math.max(
       24,
       Math.min(
-        86,
+        88,
         46 -
           roundPenalty +
+          finaleOffset +
           Math.round((derived.luck - 20) * 0.5) +
-          (player.spiritRoot.tag === 'thunder' ? 18 : 0) +
+          temperBonus +
           Math.round(derived.tribulationBonus * 0.6),
       ),
     ),
@@ -128,8 +161,12 @@ export function getTribulationOptions(player: PlayerState): TribulationActionOpt
   return [
     {
       id: 'artifact',
-      label: '催动本命灵槽法宝硬抗天雷',
-      hint: '稳健应劫，依据本命灵槽加成与悟性/道心化解雷威',
+      label: trib.isCalamityFinale
+        ? `催动「${daoPath.shortLabel}」本命灵槽硬撼灭世劫波`
+        : `催动「${daoPath.shortLabel}」本命灵槽法宝硬抗天雷`,
+      hint: derived.natalInfo.item
+        ? `以本命「${derived.natalInfo.item.name}」与流派羁绊稳健御劫`
+        : '稳健应劫，依据本命灵槽加成与悟性/道心化解雷威',
       available: true,
       chanceLabel: `稳妥成算约 ${artifactChance}%`,
     },
@@ -148,7 +185,7 @@ export function getTribulationOptions(player: PlayerState): TribulationActionOpt
       label: karmaGuard ? `唤动因果「${karmaGuard.label}」跨界护道` : '唤动过往深厚因果护道',
       hint:
         karmaGuard && !trib.usedKarmaGuard
-          ? '昔日善因显化替你挡下整重天雷（每次渡劫限用 1 次，必成！）'
+          ? '昔日善因显化替你挡下整重劫威（每次渡劫限用 1 次，必成！）'
           : trib.usedKarmaGuard
             ? '本次渡劫已借过一次因果庇佑'
             : '尚未结成足以抗劫的深厚因果',
@@ -158,10 +195,12 @@ export function getTribulationOptions(player: PlayerState): TribulationActionOpt
     },
     {
       id: 'temper',
-      label: '逆行引紫霄神雷入体淬骨',
+      label: trib.isCalamityFinale
+        ? '逆引灭世劫煞炼体补天（高险高报）'
+        : '逆行引紫霄神雷入体淬骨',
       hint:
-        player.spiritRoot.tag === 'thunder'
-          ? '紫霄天雷灵根加成！成功可叠加「雷劫变异造化」，破境后获惊人额赏'
+        temperBonus > 0
+          ? '灵根/大道加成！成功叠加「劫雷造化」，失败则重创道心稳固度'
           : '高风险高回报：成功叠加「雷劫造化」破境获逆天额外奖赏，失败则重创稳固度',
       available: true,
       chanceLabel: `险中求富约 ${temperChance}%`,
@@ -188,10 +227,12 @@ export function executeTribulationRound(
   if (!trib) throw new Error('No active tribulation');
 
   const derived = computeDerivedStats(player);
-  const bolt = getBoltMeta(trib.round);
+  const daoPath = derived.daoPath;
+  const bolt = getBoltMeta(trib.round, Boolean(trib.isCalamityFinale));
   const options = getTribulationOptions(player);
   const chosen = options.find((o) => o.id === action);
   const roundPenalty = trib.round === 1 ? 0 : trib.round === 2 ? 8 : 14;
+  const finaleOffset = trib.isCalamityFinale ? Math.min(12, Math.max(-8, (player.realmIndex - 8) * 6)) : 0;
 
   let nextItems = [...player.items];
   let integrity = trib.integrity;
@@ -211,16 +252,20 @@ export function executeTribulationRound(
     const guard = findKarmaGuard(player);
     usedKarmaGuard = true;
     integrity = Math.min(100, integrity + 8);
-    outcomeText = `冥冥之中「${guard?.label ?? '过往善因'}」跨越山河显化虚影，替你稳稳接下整道${bolt.name}！雷云中竟隐约传来一声欣慰轻叹。`;
+    outcomeText = `冥冥之中「${guard?.label ?? '过往善因'}」跨越山河显化虚影，替你稳稳接下整道${bolt.name}！天地间隐约传来一声欣慰轻叹。`;
   } else if (action === 'temper') {
+    const temperBonus =
+      (player.spiritRoot.tag === 'thunder' ? 18 : 0) +
+      (player.daoPathId === 'body' || player.daoPathId === 'demon' ? 10 : 0);
     const chance = Math.max(
       24,
       Math.min(
-        86,
+        88,
         46 -
           roundPenalty +
+          finaleOffset +
           Math.round((derived.luck - 20) * 0.5) +
-          (player.spiritRoot.tag === 'thunder' ? 18 : 0) +
+          temperBonus +
           Math.round(derived.tribulationBonus * 0.6),
       ),
     );
@@ -228,19 +273,19 @@ export function executeTribulationRound(
     if (boltSucceeded) {
       lightningBoon += 1;
       integrity = Math.max(10, integrity - 6);
-      outcomeText = `你竟迎着雷柱张开经脉！紫雷轰鸣淬炼周身筋骨，不仅未伤根本，反而凝成一缕稀世「紫霄雷劫造化」！`;
+      outcomeText = `你竟迎着雷柱张开经脉！劫雷轰鸣淬炼周身筋骨，不仅未伤根本，反而凝成一缕稀世「紫霄劫雷造化」！`;
     } else {
       integrity = Math.max(0, integrity - 42);
-      outcomeText = `天雷狂暴远超预想！经脉被雷火灼得焦黑，护体灵光剧烈震荡，道心稳固度骤降！`;
+      outcomeText = `劫威狂暴远超预想！经脉被雷火灼得焦黑，护体灵光剧烈震荡，道心稳固度骤降！`;
     }
   } else {
-    // artifact 硬抗
     const chance = Math.max(
-      34,
+      30,
       Math.min(
-        95,
+        96,
         66 -
           roundPenalty +
+          finaleOffset +
           Math.round((derived.comprehension - 20) * 0.35) +
           Math.round((derived.heart - 20) * 0.3) +
           derived.tribulationBonus,
@@ -249,7 +294,7 @@ export function executeTribulationRound(
     boltSucceeded = Math.random() * 100 < chance;
     if (boltSucceeded) {
       integrity = Math.max(12, integrity - 10);
-      outcomeText = `本命灵槽中宝光齐鸣，化作青金盾幕稳稳卸去${bolt.name}大半威势，你稳住气息静候下一重天雷。`;
+      outcomeText = `本命灵槽中宝光齐鸣，「${daoPath.shortLabel}」道韵化作青金盾幕稳稳卸去${bolt.name}大半威势，你稳住气息静候下一重劫波。`;
     } else {
       integrity = Math.max(0, integrity - 32);
       outcomeText = `护体宝光被${bolt.name}劈开一道裂口，你咽下一口逆血强行稳住灵台，稳固度受损不轻。`;
@@ -261,7 +306,7 @@ export function executeTribulationRound(
     {
       round: trib.round,
       boltName: bolt.name,
-      actionLabel: chosen?.label ?? '迎击天雷',
+      actionLabel: chosen?.label ?? '迎击劫雷',
       outcome: outcomeText,
       success: boltSucceeded,
     },
@@ -270,8 +315,40 @@ export function executeTribulationRound(
   const currentRealm = getRealmByIndex(player.realmIndex);
   const region = getRegionById(player.currentRegion);
 
-  // 若稳固度归零，立即渡劫失败
+  // 稳固度归零：渡劫失败
   if (integrity <= 0) {
+    if (trib.isCalamityFinale) {
+      const headline = '力竭镇劫 · 随界同陨';
+      const body = `${outcomeText} 护体道光彻底崩碎，你以「${currentRealm.name}」之躯拼尽最后一丝神元，终究没能堵住崩裂的苍穹。虽随界同陨，你的道号与至宝仍可封为遗府流传下一纪元。`;
+      const entry: ChronicleEntry = {
+        id: `cfatal-${Date.now().toString(36)}`,
+        age: player.age + 1,
+        regionName: region.name,
+        title: headline,
+        summary: body,
+        tone: 'peril',
+      };
+      return {
+        nextPlayer: {
+          ...player,
+          age: player.age + 1,
+          items: nextItems,
+          activeTribulation: null,
+          status: 'fallen',
+          endingTitle: '力竭镇劫 · 随界同陨',
+          endingSummary: `大劫归零之际以「${daoPath.name} · ${currentRealm.name}」独抗灭世三劫，虽力竭陨落，浩气长存天地！`,
+          chronicle: [entry, ...player.chronicle].slice(0, 60),
+        },
+        finished: true,
+        succeeded: false,
+        boltSucceeded: false,
+        headline,
+        body,
+        deltaSummary: ['镇劫力竭', '可封残冢洞府'],
+        tone: 'peril',
+      };
+    }
+
     const fatal = trib.round === 3 && player.heart < 24;
     if (fatal) {
       const headline = '紫霄雷陨 · 道消身陨';
@@ -316,28 +393,29 @@ export function executeTribulationRound(
       summary: body,
       tone: 'peril',
     };
+    const failedBase: PlayerState = {
+      ...player,
+      qi: retainedQi,
+      comprehension: player.comprehension + 5,
+      heart: Math.max(8, player.heart - 3),
+      items: nextItems,
+      activeTribulation: null,
+      chronicle: [entry, ...player.chronicle].slice(0, 60),
+    };
+    const timeRes = advanceWorldTime(failedBase, 2);
     return {
-      nextPlayer: {
-        ...player,
-        qi: retainedQi,
-        age: player.age + 2,
-        comprehension: player.comprehension + 5,
-        heart: Math.max(8, player.heart - 3),
-        items: nextItems,
-        activeTribulation: null,
-        chronicle: [entry, ...player.chronicle].slice(0, 60),
-      },
+      nextPlayer: timeRes.nextPlayer,
       finished: true,
       succeeded: false,
       boltSucceeded: false,
       headline,
       body,
-      deltaSummary: [`修为回落至 ${retainedQi}`, '悟性 +5', '心境 -3'],
+      deltaSummary: [`修为回落至 ${retainedQi}`, '悟性 +5', '心境 -3', '耗时 2 年'],
       tone: 'peril',
     };
   }
 
-  // 三重雷劫全部渡过！
+  // 三重劫波全部渡过！
   if (trib.round === 3) {
     const boonLuck = lightningBoon * 5;
     const boonAge = lightningBoon * 18;
@@ -350,6 +428,13 @@ export function executeTribulationRound(
           name: thunderRelicName,
           kind: '奇物',
           rarity: player.realmIndex >= 7 ? '仙品' : '天品',
+          school: inferItemSchool({
+            id: 'tmp',
+            name: thunderRelicName,
+            kind: '奇物',
+            rarity: '天品',
+            description: '紫霄雷珠',
+          }),
           description: '在天劫中以肉身引雷淬体凝成的紫霄雷珠，内蕴一丝天威。',
           bonuses: { qiRate: 22, luck: 10, tribulation: 18 },
         };
@@ -357,9 +442,45 @@ export function executeTribulationRound(
       }
     }
 
+    if (trib.isCalamityFinale) {
+      const headline = `以身补天 · ${daoPath.calamityHeroTitle}`;
+      const body = `${outcomeText} 三重灭世劫波尽数散于你掌下！破碎的苍穹缓缓合拢，枯竭灵脉重焕青光。你以「${daoPath.name} · ${currentRealm.name}」之姿护住此方天地，功德感天、白日飞升！`;
+      const entry: ChronicleEntry = {
+        id: `cwin-${Date.now().toString(36)}`,
+        age: player.age + 1,
+        regionName: region.name,
+        title: headline,
+        summary: body,
+        tone: 'tribulation',
+      };
+      return {
+        nextPlayer: {
+          ...player,
+          age: player.age + 1,
+          luck: player.luck + boonLuck + 10,
+          karma: player.karma + 40,
+          items: nextItems,
+          activeTribulation: null,
+          status: 'ascended',
+          endingTitle: daoPath.calamityHeroTitle,
+          endingSummary: `大劫归零之际以「${daoPath.name} · ${currentRealm.name}」挺过三重灭世劫波，以身补天、护世飞升！`,
+          chronicle: [entry, ...player.chronicle].slice(0, 60),
+        },
+        finished: true,
+        succeeded: true,
+        boltSucceeded,
+        headline,
+        body,
+        deltaSummary: ['以身补天成功', daoPath.calamityHeroTitle, '功德 +40'],
+        tone: 'tribulation',
+      };
+    }
+
     if (trib.isFinalAscension) {
-      const headline = '九霄雷散 · 白日飞升';
-      const body = `${outcomeText} 三重紫霄天劫在你脚下轰然散尽，仙门洞开、霞光万里！你以 ${player.age + 1} 岁之龄功德圆满，踏入上界仙班！`;
+      const headline = `九霄雷散 · ${daoPath.ascensionTitle}`;
+      const body = `${outcomeText} 三重紫霄天劫在你脚下轰然散尽，仙门洞开、霞光万里！你以「${daoPath.name}」在 ${player.age + 1} 岁之龄功德圆满${
+        player.calamity.enabled ? `（距纪元大劫尚余 ${player.calamity.remainingYears} 载）` : ''
+      }，超脱此界、位列仙班！`;
       const entry: ChronicleEntry = {
         id: `tasc-${Date.now().toString(36)}`,
         age: player.age + 1,
@@ -376,8 +497,8 @@ export function executeTribulationRound(
           items: nextItems,
           activeTribulation: null,
           status: 'ascended',
-          endingTitle: '白日飞升 · 位列仙班',
-          endingSummary: `历经 ${player.opportunitiesMet} 桩奇遇，挺过九霄三重雷劫，白日飞升！`,
+          endingTitle: daoPath.ascensionTitle,
+          endingSummary: `修「${daoPath.name}」历经 ${player.opportunitiesMet} 桩奇遇，挺过九霄三重雷劫，${daoPath.ascensionTitle}！`,
           chronicle: [entry, ...player.chronicle].slice(0, 60),
         },
         finished: true,
@@ -387,7 +508,7 @@ export function executeTribulationRound(
         body,
         deltaSummary: [
           '三重天劫功成',
-          '白日飞升',
+          daoPath.ascensionTitle,
           ...(lightningBoon > 0 ? [`紫雷造化 ×${lightningBoon}`] : []),
         ],
         tone: 'tribulation',
@@ -409,38 +530,46 @@ export function executeTribulationRound(
       tone: 'tribulation',
     };
 
+    const promotedBase: PlayerState = {
+      ...player,
+      realmIndex: nextRealm.index,
+      qi: Math.max(0, carryQi),
+      maxAge: player.maxAge + nextRealm.lifespanGain + boonAge,
+      heart: player.heart + 6,
+      luck: player.luck + 2 + boonLuck,
+      items: nextItems,
+      activeTribulation: null,
+      chronicle: [entry, ...player.chronicle].slice(0, 60),
+    };
+    const { nextPlayer: withNatal, growthNote } = applyMajorBreakthroughNatalGrowth(
+      promotedBase,
+      player.realmIndex,
+      nextRealm.index,
+    );
+    const timeRes = advanceWorldTime(withNatal, 1);
+
     const deltaSummary = [
       `晋升「${nextRealm.name}」`,
       `寿元上限 +${nextRealm.lifespanGain + boonAge}年`,
       '心境 +6',
     ];
     if (boonLuck > 0) deltaSummary.push(`气运 +${boonLuck}`);
+    if (growthNote) deltaSummary.push(growthNote);
     if (bonusItem) deltaSummary.push(`凝出奇物「${bonusItem.name}」`);
 
     return {
-      nextPlayer: {
-        ...player,
-        realmIndex: nextRealm.index,
-        qi: Math.max(0, carryQi),
-        age: player.age + 1,
-        maxAge: player.maxAge + nextRealm.lifespanGain + boonAge,
-        heart: player.heart + 6,
-        luck: player.luck + 2 + boonLuck,
-        items: nextItems,
-        activeTribulation: null,
-        chronicle: [entry, ...player.chronicle].slice(0, 60),
-      },
+      nextPlayer: timeRes.nextPlayer,
       finished: true,
       succeeded: true,
       boltSucceeded,
       headline,
-      body,
+      body: growthNote ? `${body} ${growthNote}！` : body,
       deltaSummary,
       tone: 'tribulation',
     };
   }
 
-  // 进入下一重天雷
+  // 进入下一重劫波
   const nextRound = (trib.round + 1) as 2 | 3;
   return {
     nextPlayer: {
@@ -460,7 +589,7 @@ export function executeTribulationRound(
     boltSucceeded,
     headline: `${bolt.name} · 稳步接下`,
     body: outcomeText,
-    deltaSummary: [`道心稳固 ${integrity}%`, `迎战第 ${nextRound} 重天雷`],
+    deltaSummary: [`道心稳固 ${integrity}%`, `迎战第 ${nextRound} 重劫波`],
     tone: boltSucceeded ? 'tribulation' : 'peril',
   };
 }

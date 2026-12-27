@@ -1,4 +1,4 @@
-import { Zap } from 'lucide-react';
+import { Flame, Zap } from 'lucide-react';
 import type { PlayerState } from '../../shared/types.js';
 import {
   getBoltMeta,
@@ -16,29 +16,43 @@ export function TribulationStage({ player, flashKey, onAction }: TribulationStag
   const trib = player.activeTribulation;
   if (!trib) return null;
 
-  const bolt = getBoltMeta(trib.round);
+  const isCalamity = Boolean(trib.isCalamityFinale);
+  const bolt = getBoltMeta(trib.round, isCalamity);
   const options = getTribulationOptions(player);
 
   return (
     <section
       key={flashKey}
-      className="encounter-stage tribulation-stage thunder-flash"
+      className={`encounter-stage tribulation-stage thunder-flash ${isCalamity ? 'calamity-finale-stage' : ''}`}
       aria-live="polite"
     >
       <div className="encounter-header">
-        <h2 className="encounter-title" style={{ color: 'var(--accent-gold)' }}>
-          <Zap size={18} style={{ verticalAlign: '-3px', marginRight: 6 }} />
-          {trib.isFinalAscension ? '九霄飞升天劫' : `破境天劫 · 冲刺「${trib.targetRealmName}」`}
+        <h2
+          className="encounter-title"
+          style={{ color: isCalamity ? 'var(--accent-danger)' : 'var(--accent-gold)' }}
+        >
+          {isCalamity ? (
+            <Flame size={18} style={{ verticalAlign: '-3px', marginRight: 6 }} />
+          ) : (
+            <Zap size={18} style={{ verticalAlign: '-3px', marginRight: 6 }} />
+          )}
+          {isCalamity
+            ? `终末灭世劫 · 以身镇劫（${trib.targetRealmName}）`
+            : trib.isFinalAscension
+              ? `九霄飞升天劫 · ${trib.targetRealmName}`
+              : `破境天劫 · 冲刺「${trib.targetRealmName}」`}
         </h2>
         <span className="encounter-source tabular-nums">
-          第 {trib.round} / 3 重天雷
+          第 {trib.round} / 3 重{isCalamity ? '灭世劫波' : '天雷'}
         </span>
       </div>
 
       <div className="tribulation-meters">
         <div className="progress-block" style={{ marginTop: 12 }}>
           <div className="progress-row tabular-nums">
-            <span className="progress-label">道心与护体稳固度（归零则渡劫失败）</span>
+            <span className="progress-label">
+              {isCalamity ? '护界道心稳固度（归零则随界同陨）' : '道心与护体稳固度（归零则渡劫失败）'}
+            </span>
             <span className="progress-value">{trib.integrity}%</span>
           </div>
           <div className="progress-track">
@@ -47,8 +61,8 @@ export function TribulationStage({ player, flashKey, onAction }: TribulationStag
               style={{
                 width: `${trib.integrity}%`,
                 background:
-                  trib.integrity <= 35
-                    ? 'var(--accent-danger)'
+                  trib.integrity <= 35 || isCalamity
+                    ? 'linear-gradient(90deg, var(--accent-cinnabar), #e88463)'
                     : 'linear-gradient(90deg, var(--accent-gold), #f2cf84)',
               }}
             />
@@ -56,7 +70,7 @@ export function TribulationStage({ player, flashKey, onAction }: TribulationStag
         </div>
         {trib.lightningBoon > 0 && (
           <p className="inline-notice tabular-nums" style={{ marginBottom: 0 }}>
-            已凝结「紫霄雷劫造化」×{trib.lightningBoon}（破境成功将获额外气运、寿元及雷劫异宝）
+            已凝结「紫霄劫雷造化」×{trib.lightningBoon}（功成将获额外气运、寿元及雷劫异宝）
           </p>
         )}
       </div>

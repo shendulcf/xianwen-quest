@@ -1,5 +1,9 @@
 import type { PlayerState, ReincarnationState } from '../../shared/types.js';
-import { getRealmByIndex } from '../../shared/world.js';
+import {
+  getCalamityScenarioById,
+  getDaoPathById,
+  getRealmByIndex,
+} from '../../shared/world.js';
 
 const REINCARNATION_KEY = 'jiyuan_xiuxian_reincarnation_v1';
 
@@ -56,7 +60,11 @@ export function computeEarnedDaoPoints(player: PlayerState): number {
   const oppPoints = Math.floor(player.opportunitiesMet / 10);
   const karmaBonus = Object.keys(player.karmaFlags).length >= 3 ? 1 : 0;
   const ascendBonus = player.status === 'ascended' ? 4 : 0;
-  return realmPoints + oppPoints + karmaBonus + ascendBonus;
+  const calamityBonus =
+    player.status === 'ascended' && player.calamity?.enabled
+      ? getCalamityScenarioById(player.calamity.scenarioId).daoPointBonus
+      : 0;
+  return realmPoints + oppPoints + karmaBonus + ascendBonus + calamityBonus;
 }
 
 export function settleLifeToReincarnation(player: PlayerState): {
@@ -91,9 +99,10 @@ export function spendDaoPoints(cost: number): ReincarnationState {
 /** 生成四句平生机缘判词（七言意象） */
 export function generateLifeVerse(player: PlayerState): string[] {
   const realm = getRealmByIndex(player.realmIndex);
+  const daoPath = getDaoPathById(player.daoPathId);
   const karmaCount = Object.keys(player.karmaFlags).length;
 
-  const line1 = `${player.origin.slice(0, 4)}初踏青云路，${player.spiritRoot.element}行灵根映星河。`;
+  const line1 = `${daoPath.shortLabel}立心踏青云，${player.spiritRoot.element}行灵根映星河。`;
   const line2 =
     karmaCount >= 3
       ? `半生结下${karmaCount}重善果，万里逢凶皆化吉。`
@@ -101,11 +110,13 @@ export function generateLifeVerse(player: PlayerState): string[] {
   const line3 =
     player.status === 'ascended'
       ? `年届${player.age}破九霄劫，${realm.name}功德圆。`
-      : `修至${realm.name}历${player.age}载，青崖独坐笑浮生。`;
+      : player.calamity?.enabled && player.calamity.remainingYears <= 0
+        ? `纪元末劫天倾日，${realm.name}孤身问苍穹。`
+        : `修至${realm.name}历${player.age}载，青崖独坐笑浮生。`;
   const line4 = player.publishedCaveName
     ? `留得「${player.publishedCaveName}」在人间，静候后世有缘人。`
     : player.status === 'ascended'
-      ? '霞光万里仙门启，从此长生不老春。'
+      ? '霞光万里仙门启，殊途同归证长生。'
       : '一缕道韵归山海，来世重逢再问仙。';
 
   return [line1, line2, line3, line4];
@@ -113,10 +124,13 @@ export function generateLifeVerse(player: PlayerState): string[] {
 
 export function formatShareSummary(player: PlayerState, verse: string[]): string {
   const realm = getRealmByIndex(player.realmIndex);
-  const statusLabel = player.status === 'ascended' ? '白日飞升' : '寿尽/陨落留芳';
+  const daoPath = getDaoPathById(player.daoPathId);
+  const scenario = getCalamityScenarioById(player.calamity?.scenarioId);
+  const statusLabel = player.status === 'ascended' ? (player.endingTitle || '白日飞升') : (player.endingTitle || '寿尽/陨落留芳');
   return [
     `【仙问 · 平生判词】`,
     `道号：${player.name}（${statusLabel}）`,
+    `大道：${daoPath.name} ｜ 剧本：${scenario.name}`,
     `境界：${realm.name} ｜ 享年：${player.age} 岁 ｜ 历机缘：${player.opportunitiesMet} 桩`,
     `灵根：${player.spiritRoot.name} ｜ 命格：${player.destiny.name}`,
     ...(player.publishedCaveName ? [`遗留洞府：${player.publishedCaveName}`] : []),

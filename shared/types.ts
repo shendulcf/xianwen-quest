@@ -5,6 +5,39 @@ export type RealmRegionId =
   | 'jiuyou'
   | 'taixu';
 
+export type DaoPathId =
+  | 'sword'
+  | 'alchemy'
+  | 'spell'
+  | 'demon'
+  | 'buddha'
+  | 'yao'
+  | 'body';
+
+export type DaoSectGroup =
+  | '正统仙门'
+  | '太古魔道'
+  | '慈悲佛门'
+  | '荒古妖修'
+  | '洪荒炼体';
+
+export type CalamityScenarioId = 'standard_360' | 'extreme_180' | 'free_none';
+
+export type CalamityStageId = 'prosperous' | 'omen' | 'decline' | 'apocalypse';
+
+export type TravelPace = 'careful' | 'normal' | 'haste';
+
+export type MeditationDuration = 1 | 5 | 15;
+
+export type SceneArtId =
+  | RealmRegionId
+  | 'cave'
+  | 'delve'
+  | 'tribulation'
+  | 'calamity'
+  | 'ascension'
+  | 'fallen';
+
 export type ItemRarity = '凡品' | '灵品' | '玄品' | '地品' | '天品' | '仙品';
 export type ItemKind = '法宝' | '功法' | '丹药' | '奇物';
 
@@ -14,6 +47,8 @@ export interface ArtifactItem {
   kind: ItemKind;
   rarity: ItemRarity;
   description: string;
+  /** 所属大道流派标签，用于 4 槽羁绊共鸣与本命法宝呼应 */
+  school?: DaoPathId;
   bonuses?: {
     qiRate?: number;
     luck?: number;
@@ -26,6 +61,65 @@ export interface ArtifactItem {
   inheritedFrom?: string;
   /** 灵炉淬炼升阶层数（0~3） */
   refineLevel?: number;
+}
+
+export interface DaoPathInfo {
+  id: DaoPathId;
+  name: string;
+  shortLabel: string;
+  sectGroup: DaoSectGroup;
+  title: string;
+  description: string;
+  passiveTitle: string;
+  passiveSummary: string;
+  calamityTrait: string;
+  synergy2Desc: string;
+  synergy3Desc: string;
+  ascensionTitle: string;
+  calamityHeroTitle: string;
+  artPath: string;
+  preferredRoots: string[];
+  modifiers: {
+    luck?: number;
+    comprehension?: number;
+    heart?: number;
+    lifespan?: number;
+    spiritStones?: number;
+    karma?: number;
+    qiRate?: number;
+    tribulation?: number;
+  };
+  starterItem: ArtifactItem;
+}
+
+export interface CalamityScenarioInfo {
+  id: CalamityScenarioId;
+  name: string;
+  tag: string;
+  totalYears: number;
+  summary: string;
+  daoPointBonus: number;
+}
+
+export interface CalamityStageInfo {
+  id: CalamityStageId;
+  name: string;
+  subtitle: string;
+  description: string;
+  qiMultiplier: number;
+  delveChanceOffset: number;
+  tribulationPenalty: number;
+  minRatio: number;
+}
+
+export interface CalamityState {
+  enabled: boolean;
+  scenarioId: CalamityScenarioId;
+  totalYears: number;
+  remainingYears: number;
+  stageId: CalamityStageId;
+  extensionsUsed: number;
+  maxExtensions: number;
 }
 
 export interface SpiritRoot {
@@ -95,6 +189,8 @@ export interface ChronicleEntry {
 export interface TribulationState {
   targetRealmName: string;
   isFinalAscension: boolean;
+  /** 倒计时归零后触发的「以身镇劫」3 回合灭世终极试炼 */
+  isCalamityFinale?: boolean;
   round: 1 | 2 | 3;
   integrity: number; // 道心与护体稳固度 0..100
   lightningBoon: number; // 引雷淬体累计造化层数
@@ -126,12 +222,18 @@ export interface PlayerState {
   id: string;
   name: string;
   origin: string;
+  /** 主修大道（正统剑道/丹阵/法术、魔道、佛门、妖修、炼体） */
+  daoPathId: DaoPathId;
   spiritRoot: SpiritRoot;
   destiny: DestinyTrait;
   realmIndex: number;
   qi: number;
   age: number;
   maxAge: number;
+  /** 纪元末劫状态 */
+  calamity: CalamityState;
+  /** 行道节奏（稳健细探 / 常态游历 / 疾行抢时） */
+  travelPace: TravelPace;
   luck: number;
   comprehension: number;
   heart: number;
@@ -141,6 +243,10 @@ export interface PlayerState {
   items: ArtifactItem[];
   /** 本命灵槽中正在御使的法宝/功法/奇物 ID（最多 4 件生效） */
   equippedItemIds: string[];
+  /** 指定为本命法宝的装备 ID（随大境界自动温养成长） */
+  natalItemId?: string;
+  /** 本命法宝当前已温养成长层数（0~4） */
+  natalGrowth?: number;
   karmaFlags: Record<string, KarmaRecord>;
   seenEventIds: string[];
   /** 最近触发的奇遇防重队列（最多 8 条） */
@@ -180,6 +286,8 @@ export interface StatDelta {
   heart?: number;
   karma?: number;
   spiritStones?: number;
+  /** 正数代表延缓大劫（增加剩余年数），负数代表加速大劫 */
+  calamityYearsDelta?: number;
   addItem?: ArtifactItem;
   addFlag?: { id: string; label: string; detail: string };
   removeFlag?: string;
@@ -198,6 +306,7 @@ export interface EncounterChoice {
     hasFlag?: string;
     spiritRootTag?: string;
     destinyTag?: string;
+    daoPathId?: DaoPathId;
     minKarma?: number;
     maxKarma?: number;
     hasItemId?: string;
@@ -217,7 +326,7 @@ export interface EncounterChoice {
 export interface ActiveEncounter {
   id: string;
   title: string;
-  category: '奇遇' | '因果' | '秘境' | '洞府遗泽' | '天机推演' | '渡劫';
+  category: '奇遇' | '因果' | '秘境' | '洞府遗泽' | '天机推演' | '渡劫' | '纪元异象';
   regionId: RealmRegionId;
   narrative: string;
   choices: EncounterChoice[];
@@ -276,6 +385,8 @@ export interface HallRecord {
   age: number;
   spiritRootName: string;
   destinyName: string;
+  daoPathName?: string;
+  calamityLabel?: string;
   opportunitiesMet: number;
   endingTitle: string;
   verseSummary: string;
@@ -292,6 +403,8 @@ export interface CreateHallPayload {
   age: number;
   spiritRootName: string;
   destinyName: string;
+  daoPathName?: string;
+  calamityLabel?: string;
   opportunitiesMet: number;
   endingTitle: string;
   verseSummary: string;

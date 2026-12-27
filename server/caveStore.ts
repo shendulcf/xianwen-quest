@@ -321,6 +321,8 @@ export class CaveStore {
       age: Math.max(16, Math.min(9999, Math.round(Number(payload.age) || 16))),
       spiritRootName: cleanText(payload.spiritRootName, 20, '凡尘灵根'),
       destinyName: cleanText(payload.destinyName, 16, '无名命格'),
+      daoPathName: payload.daoPathName ? cleanText(payload.daoPathName, 20, '') : undefined,
+      calamityLabel: payload.calamityLabel ? cleanText(payload.calamityLabel, 20, '') : undefined,
       opportunitiesMet: Math.max(0, Math.min(9999, Math.round(Number(payload.opportunitiesMet) || 0))),
       endingTitle: cleanText(payload.endingTitle, 28, '仙途留名'),
       verseSummary: cleanText(payload.verseSummary, 140, '一念问仙途，浮生皆机缘。'),
