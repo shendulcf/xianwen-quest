@@ -63,7 +63,7 @@ export const CALAMITY_SCENARIOS: CalamityScenarioInfo[] = [
     name: '纪元末劫',
     tag: '默认 · 360 年',
     totalYears: 360,
-    summary: '三百六十载后天道崩毁，历经四重时代异变。可于劫前飞升，或在元婴之上以身镇劫、改天换命。',
+    summary: '三百六十载后天道崩毁，历经四重时代异变。可于劫前飞升，或在踏入七阶大境（元婴/神藏/魔婴/罗汉/妖王）后以身镇劫、改天换命。',
     daoPointBonus: 2,
   },
   {
@@ -119,7 +119,7 @@ export const CALAMITY_STAGES: Record<CalamityStageId, CalamityStageInfo> = {
     id: 'apocalypse',
     name: '终末灭世',
     subtitle: '第四纪 · 赤月裂穹',
-    description: '苍穹裂隙已现，灵气近乎枯竭（闭关 -45%）。唯冲刺飞升，或达元婴以上于归零时以身镇劫！',
+    description: '苍穹裂隙已现，灵气近乎枯竭（闭关 -45%）。唯冲刺飞升，或达七阶大境（元婴/神藏/魔婴/罗汉/妖王）于归零时以身镇劫！',
     qiMultiplier: 0.55,
     delveChanceOffset: -8,
     tribulationPenalty: 10,
@@ -692,12 +692,212 @@ export const ORIGINS: { id: string; name: string; summary: string; starterItem: 
   },
 ];
 
+interface RealmOverride {
+  name: string;
+  major: string;
+  flavor: string;
+}
+
+/** 殊途同归：五大宗脉各自独立的 11 阶境界体系（索引 0~10 一一对应，数值平衡一致） */
+const PATH_REALM_OVERRIDES: Partial<Record<DaoPathId, RealmOverride[]>> = {
+  body: [
+    { name: '锻皮初成', major: '锻皮', flavor: '初引气血洗练皮膜，肌理紧韧，寻常兵刃已难伤分毫。' },
+    { name: '淬筋贯力', major: '锻皮', flavor: '周身大筋如弓弦绷响，举手投足皆带破风雷音。' },
+    { name: '易髓圆满', major: '锻皮', flavor: '骨髓生霞、气血沸腾如汞，已臻凡躯肉身极致。' },
+    { name: '锻骨初境', major: '锻骨', flavor: '周身骨骼泛起玉质铜光，寿元大增，正式踏入古体修门槛。' },
+    { name: '铜骨圆满', major: '锻骨', flavor: '百骨齐鸣隐现龙象虚影，距换血重塑仅余一线之隔。' },
+    { name: '换血初成', major: '换血', flavor: '气血化作赤金真血，一滴可压山岳，百毒与寒煞难侵。' },
+    { name: '金血圆满', major: '换血', flavor: '脏腑生辉、真血九转如潮，破开肉身神藏只在朝夕。' },
+    { name: '神藏武尊', major: '神藏', flavor: '肉身五大神藏洞开，气血冲霄万里，足可硬撼末世大劫。' },
+    { name: '涅槃战躯', major: '涅槃', flavor: '气血焚天涅槃，断骨重生，已触洪荒不灭大道玄机。' },
+    { name: '不灭金身', major: '不灭', flavor: '万法难侵、星辰难碎，一步踏出虚空随之震颤生裂。' },
+    { name: '肉身成圣', major: '武圣', flavor: '洪荒圣体大成，九霄天劫已在云端蓄势，一拳破之即证武圣飞升。' },
+  ],
+  demon: [
+    { name: '引煞初期', major: '引煞', flavor: '初纳幽冥浊煞入体，经脉微寒，方知顺天为凡、逆天成魔。' },
+    { name: '聚煞中期', major: '引煞', flavor: '魔煞盘踞气海，杀意凝而不散，百步之外可慑心神。' },
+    { name: '炼煞圆满', major: '引煞', flavor: '浑身魔煞充盈欲溢，只待凝结本命太古魔种。' },
+    { name: '凝魔初成', major: '凝魔', flavor: '魔种扎根丹田，寿元大增，正式踏入真魔道途。' },
+    { name: '魔种圆满', major: '凝魔', flavor: '魔渊暗涌成潮，魔种生纹，隐有结成魔丹之象。' },
+    { name: '魔丹初成', major: '魔丹', flavor: '一颗玄冥魔丹镇丹田，吞灵炼煞，御风千里如履平地。' },
+    { name: '魔丹圆满', major: '魔丹', flavor: '魔丹九转漆黑生光，碎丹化魔婴只在朝夕之间。' },
+    { name: '魔婴老祖', major: '魔婴', flavor: '紫府魔婴出窍，煞威覆盖万里山河，足可开魔宗、撼末世大劫。' },
+    { name: '天魔尊者', major: '天魔', flavor: '魔念与天地劫煞共振，言出煞随，万魔闻风俯首。' },
+    { name: '劫魔合道', major: '劫魔', flavor: '以劫为食、吞噬虚空壁垒，举手投足皆动天象。' },
+    { name: '太古魔尊', major: '魔尊', flavor: '万古魔道将成，九霄天劫已在云端蓄势，破此一关即登魔尊绝巅。' },
+  ],
+  buddha: [
+    { name: '初定闻法', major: '禅定', flavor: '初坐蒲团息妄念，眉心生暖，方悟尘世苦海之外另有彼岸。' },
+    { name: '息心禅定', major: '禅定', flavor: '灵台如明镜无尘，呼吸吐纳皆合古刹梵音节律。' },
+    { name: '禅心圆满', major: '禅定', flavor: '心湖止水生莲，距证得无漏禅基仅余一念豁然。' },
+    { name: '禅基初证', major: '禅基', flavor: '佛元化甘露润百脉，寿元大增，百邪与心魔难近其身。' },
+    { name: '慧海圆满', major: '禅基', flavor: '慧光充盈识海，隐有金纹舍利在紫府凝聚成形。' },
+    { name: '舍利初成', major: '舍利', flavor: '一颗琉璃舍利照丹田，功德加身，慈航渡厄。' },
+    { name: '舍利圆满', major: '舍利', flavor: '舍利九转放毫光，降伏心魔证罗汉果位只在朝夕。' },
+    { name: '金刚罗汉', major: '罗汉', flavor: '丈六金身初显，佛光普照万里山河，足可慈航镇劫。' },
+    { name: '慈航菩萨', major: '菩萨', flavor: '宏愿共振天地法则，一念莲开，万劫难染清净本心。' },
+    { name: '涅槃妙觉', major: '妙觉', flavor: '破除虚空妄相，洞见万古因果轮回，功德无量。' },
+    { name: '大日如来', major: '佛陀', flavor: '佛果圆满在即，九霄金莲绽放，渡此大劫即证无上正觉。' },
+  ],
+  yao: [
+    { name: '启灵初期', major: '启灵', flavor: '血脉微温初开灵智，吐纳月华，感应山川草木真意。' },
+    { name: '通脉中期', major: '启灵', flavor: '妖力贯通四肢百骸，耳目通灵，可辨百里奇珍气息。' },
+    { name: '启灵圆满', major: '启灵', flavor: '妖气充盈欲蜕凡胎，已至凝聚本命妖丹前夜。' },
+    { name: '妖丹初结', major: '妖丹', flavor: '腹中凝出温润妖丹，寿元大增，可御妖风行千里。' },
+    { name: '妖丹圆满', major: '妖丹', flavor: '妖丹莹润如月，血脉隐隐沸腾，即将褪骨化形。' },
+    { name: '化形初成', major: '化形', flavor: '褪去凡兽桎梏化作道体，太古血脉灵纹流转周身。' },
+    { name: '化形圆满', major: '化形', flavor: '妖躯与道体彻底圆融，太古真灵虚影呼之欲出。' },
+    { name: '真灵妖王', major: '妖王', flavor: '太古真灵法相显化万里，统御万灵，足可直面末世大劫。' },
+    { name: '返祖妖尊', major: '妖尊', flavor: '血脉返祖直溯洪荒，一声长啸震动天地灵脉。' },
+    { name: '混元妖帝', major: '妖帝', flavor: '妖纹洞穿虚空壁垒，日月星辰皆随血脉呼吸吞吐。' },
+    { name: '齐天妖圣', major: '妖圣', flavor: '太古妖圣血脉大成，直面九霄天劫，破之即证万灵之尊。' },
+  ],
+};
+
 export function getRegionById(id: string): RegionInfo {
   return REGIONS.find((r) => r.id === id) ?? REGIONS[0];
 }
 
-export function getRealmByIndex(index: number): RealmStage {
-  return REALM_STAGES[Math.min(Math.max(index, 0), REALM_STAGES.length - 1)];
+export function getRealmByIndex(index: number, daoPathId?: DaoPathId): RealmStage {
+  const safeIdx = Math.min(Math.max(index, 0), REALM_STAGES.length - 1);
+  const base = REALM_STAGES[safeIdx];
+  const override = daoPathId ? PATH_REALM_OVERRIDES[daoPathId]?.[safeIdx] : undefined;
+  if (!override) return base;
+  return {
+    ...base,
+    name: override.name,
+    major: override.major,
+    flavor: override.flavor,
+  };
+}
+
+export function getRealmStagesForPath(daoPathId?: DaoPathId): RealmStage[] {
+  return REALM_STAGES.map((_, idx) => getRealmByIndex(idx, daoPathId));
+}
+
+export function getRealmLadderSummary(daoPathId?: DaoPathId): string {
+  const majors: string[] = [];
+  for (let i = 0; i < REALM_STAGES.length; i += 1) {
+    const m = getRealmByIndex(i, daoPathId).major;
+    if (!majors.includes(m)) majors.push(m);
+  }
+  return majors.join(' → ');
+}
+
+export function getPathCultivationTerms(daoPathId?: DaoPathId): {
+  energyLabel: string;
+  meditateVerb: string;
+  meditateHeadline: (duration: MeditationDuration, isEpiphany: boolean) => string;
+  meditateBody: (duration: MeditationDuration, realmName: string, isEpiphany: boolean) => string;
+} {
+  if (daoPathId === 'body') {
+    return {
+      energyLabel: '气血锻体',
+      meditateVerb: '锻体打磨',
+      meditateHeadline: (d, ep) =>
+        d === 15
+          ? ep
+            ? '深闭锻躯十五载 · 血气通神'
+            : '深闭锻躯十五载 · 筋骨如龙'
+          : d === 5
+            ? ep
+              ? '闭关淬体五载 · 气血沸腾'
+              : '闭关淬体五载 · 肉身大进'
+            : ep
+              ? '锻体顿悟 · 血气贯脉'
+              : '打磨筋骨 · 气血微涨',
+      meditateBody: (d, realmName, ep) =>
+        ep
+          ? `历时 ${d} 年苦熬肉身，你于极限之中破开气血枷锁，对「${realmName}」的肉身玄机豁然贯通，血气轰鸣如江河奔涌！`
+          : `你于静室运转气血搬运周天 ${d} 载，锤炼筋骨皮膜，肉身根基与心境愈发沉厚。`,
+    };
+  }
+  if (daoPathId === 'demon') {
+    return {
+      energyLabel: '魔元煞气',
+      meditateVerb: '炼煞闭关',
+      meditateHeadline: (d, ep) =>
+        d === 15
+          ? ep
+            ? '深闭炼煞十五载 · 魔心通天'
+            : '深闭炼煞十五载 · 魔威大涨'
+          : d === 5
+            ? ep
+              ? '闭关吞煞五载 · 魔念生莲'
+              : '闭关吞煞五载 · 魔渊翻涌'
+            : ep
+              ? '魔心顿悟 · 煞元暴涨'
+              : '吐纳煞气 · 魔元渐盛',
+      meditateBody: (d, realmName, ep) =>
+        ep
+          ? `历时 ${d} 年引天地浊煞炼心，你一念斩破桎梏，对「${realmName}」的逆天魔理洞若观火，滚滚魔元汹涌灌入气海！`
+          : `你于幽室吞吐天地煞气 ${d} 载，魔元愈发凝练霸道，修为稳步攀升。`,
+    };
+  }
+  if (daoPathId === 'buddha') {
+    return {
+      energyLabel: '禅心佛元',
+      meditateVerb: '禅定悟法',
+      meditateHeadline: (d, ep) =>
+        d === 15
+          ? ep
+            ? '面壁十五载 · 拈花顿悟'
+            : '面壁十五载 · 佛光盈海'
+          : d === 5
+            ? ep
+              ? '坐禅五载 · 慧镜明心'
+              : '坐禅五载 · 佛元日隆'
+            : ep
+              ? '禅定顿悟 · 心莲绽放'
+              : '静坐参禅 · 妄念渐消',
+      meditateBody: (d, realmName, ep) =>
+        ep
+          ? `历时 ${d} 年枯坐参禅，你忽闻心湖梵音大作，对「${realmName}」的般若妙谛豁然开朗，佛元金光遍照周身！`
+          : `你于蒲团之上息心禅定 ${d} 载，杂念涤尽，佛元与道心同步精进。`,
+    };
+  }
+  if (daoPathId === 'yao') {
+    return {
+      energyLabel: '血脉妖力',
+      meditateVerb: '吐纳月华',
+      meditateHeadline: (d, ep) =>
+        d === 15
+          ? ep
+            ? '蛰伏十五载 · 血脉返祖'
+            : '蛰伏十五载 · 妖力澎湃'
+          : d === 5
+            ? ep
+              ? '浴月五载 · 真灵初鸣'
+              : '浴月五载 · 妖元渐厚'
+            : ep
+              ? '血脉顿悟 · 月华洗髓'
+              : '吞吐月华 · 妖力微盈',
+      meditateBody: (d, realmName, ep) =>
+        ep
+          ? `历时 ${d} 年汲取日月精华，你体内太古真灵血脉骤然苏醒，对「${realmName}」的蜕变玄机了然于胸，妖力暴涨！`
+          : `你于山林静处吐纳月华 ${d} 载，血脉灵纹愈发清晰，修为稳步增长。`,
+    };
+  }
+  return {
+    energyLabel: '当前境界',
+    meditateVerb: '闭关吐纳',
+    meditateHeadline: (d, ep) =>
+      d === 15
+        ? ep
+          ? '深闭十五载 · 大道顿悟'
+          : '深闭十五载 · 岁月如梭'
+        : d === 5
+          ? ep
+            ? '中闭五载 · 灵台生花'
+            : '中闭五载 · 气海大盈'
+          : ep
+            ? '静室顿悟 · 灵台生花'
+            : '闭关吐纳 · 气海微盈',
+    meditateBody: (d, realmName, ep) =>
+      ep
+        ? `历时 ${d} 年闭关运转周天，你对「${realmName}」的玄机豁然贯通，灵气如鲸吞般涌入丹田！`
+        : `你于静室潜心吐纳 ${d} 载，引四方灵气入体，杂念渐消，修为稳步长进。`,
+  };
 }
 
 export function getDaoPathById(id?: string): DaoPathInfo {

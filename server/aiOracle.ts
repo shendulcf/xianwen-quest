@@ -13,7 +13,7 @@ interface OracleRequestContext {
 
 function buildLocalOracleEncounter(player: PlayerState): ActiveEncounter {
   const region = getRegionById(player.currentRegion);
-  const realm = getRealmByIndex(player.realmIndex);
+  const realm = getRealmByIndex(player.realmIndex, player.daoPathId);
   const karmaEntries = Object.values(player.karmaFlags);
   const latestKarma = karmaEntries[karmaEntries.length - 1];
   const prizedItem = player.items[player.items.length - 1];
@@ -219,7 +219,7 @@ function sanitizeGeminiEncounter(raw: unknown, player: PlayerState): ActiveEncou
     return null;
   }
 
-  const realm = getRealmByIndex(player.realmIndex);
+  const realm = getRealmByIndex(player.realmIndex, player.daoPathId);
   const maxQiGain = Math.max(120, Math.round(realm.qiRequired * 0.65));
   const clamp = (val: unknown, min: number, max: number): number | undefined => {
     if (typeof val !== 'number' || !Number.isFinite(val)) return undefined;
@@ -317,7 +317,7 @@ export async function generateAiEncounter(
     };
   }
 
-  const realm = getRealmByIndex(ctx.player.realmIndex);
+  const realm = getRealmByIndex(ctx.player.realmIndex, ctx.player.daoPathId);
   const region = getRegionById(ctx.player.currentRegion);
   const daoPath = getDaoPathById(ctx.player.daoPathId);
   const calamityLine = ctx.player.calamity?.enabled

@@ -44,6 +44,7 @@ import {
   TRAVEL_PACES,
   getCalamityScenarioById,
   getDaoPathById,
+  getPathCultivationTerms,
   getRealmByIndex,
   getRegionById,
   inferItemSchool,
@@ -198,7 +199,7 @@ export default function App() {
 
     if (!player.hallSubmitted) {
       updatedPlayer = { ...updatedPlayer, hallSubmitted: true };
-      const r = getRealmByIndex(updatedPlayer.realmIndex);
+      const r = getRealmByIndex(updatedPlayer.realmIndex, updatedPlayer.daoPathId);
       const daoPath = getDaoPathById(updatedPlayer.daoPathId);
       const scenario = getCalamityScenarioById(updatedPlayer.calamity?.scenarioId);
       void publishHallRecord({
@@ -222,7 +223,14 @@ export default function App() {
   }, [player, refreshCloudData]);
 
   const derived = useMemo(() => (player ? computeDerivedStats(player) : null), [player]);
-  const realm = useMemo(() => (player ? getRealmByIndex(player.realmIndex) : null), [player]);
+  const realm = useMemo(
+    () => (player ? getRealmByIndex(player.realmIndex, player.daoPathId) : null),
+    [player],
+  );
+  const pathTerms = useMemo(
+    () => (player ? getPathCultivationTerms(player.daoPathId) : null),
+    [player],
+  );
   const region = useMemo(() => (player ? getRegionById(player.currentRegion) : null), [player]);
   const breakthrough = useMemo(() => (player ? getBreakthroughInfo(player) : null), [player]);
   const delayInfo = useMemo(() => (player ? getDelayCalamityInfo(player) : null), [player]);
@@ -873,7 +881,9 @@ export default function App() {
 
             <div className="progress-block">
               <div className="progress-row tabular-nums">
-                <span className="progress-label">当前境界 · {realm.name}</span>
+                <span className="progress-label">
+                  {pathTerms?.energyLabel ?? '当前境界'} · {realm.name}
+                </span>
                 <span className="progress-value">
                   {player.qi} / {realm.qiRequired}
                 </span>
@@ -1024,7 +1034,7 @@ export default function App() {
             <div className="region-list">
               {REGIONS.map((r) => {
                 const locked = player.realmIndex < r.minRealmIndex;
-                const reqRealm = getRealmByIndex(r.minRealmIndex);
+                const reqRealm = getRealmByIndex(r.minRealmIndex, player.daoPathId);
                 const isCurrent = player.currentRegion === r.id;
                 return (
                   <button
@@ -1107,10 +1117,18 @@ export default function App() {
                         className="segmented-btn"
                         disabled={stageLocked || Boolean(busyAction)}
                         onClick={() => handleMeditate(opt.years)}
-                        title={`${opt.subtitle} · 消耗 ${opt.years} 年寿元与大劫倒计时`}
+                        title={`${pathTerms?.meditateVerb ?? '闭关修炼'} · ${opt.subtitle} · 消耗 ${opt.years} 年寿元与大劫倒计时`}
                       >
                         <Wind size={14} />
-                        {opt.label}
+                        {player.daoPathId === 'body'
+                          ? opt.label.replace('小闭', '锻体').replace('中闭', '苦修').replace('深闭', '深锻')
+                          : player.daoPathId === 'buddha'
+                            ? opt.label.replace('小闭', '坐禅').replace('中闭', '禅定').replace('深闭', '面壁')
+                            : player.daoPathId === 'demon'
+                              ? opt.label.replace('小闭', '炼煞').replace('中闭', '吞煞').replace('深闭', '深炼')
+                              : player.daoPathId === 'yao'
+                                ? opt.label.replace('小闭', '浴月').replace('中闭', '炼血').replace('深闭', '蛰伏')
+                                : opt.label}
                       </button>
                     ))}
                   </div>
@@ -1172,10 +1190,10 @@ export default function App() {
               <div>
                 <h2 className="breakthrough-title">
                   {breakthrough.isFinalAscension
-                    ? `大乘圆满 · 九霄三重飞升天劫已至（${derived.daoPath.ascensionTitle}）`
+                    ? `${realm.name} · 九霄三重飞升天劫已至（${derived.daoPath.ascensionTitle}）`
                     : breakthrough.requiresTribulation
                       ? `大境圆满 · 开启三重雷劫冲刺「${breakthrough.nextRealm?.name}」`
-                      : `气海盈满 · 可破境晋升「${breakthrough.nextRealm?.name}」`}
+                      : `${pathTerms?.energyLabel ?? '气海'}盈满 · 可破境晋升「${breakthrough.nextRealm?.name}」`}
                 </h2>
                 <p className="breakthrough-sub tabular-nums">
                   {breakthrough.requiresTribulation

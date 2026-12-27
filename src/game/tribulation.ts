@@ -87,7 +87,7 @@ export function findTribulationPill(player: PlayerState): ArtifactItem | null {
 
 export function beginTribulation(player: PlayerState): PlayerState {
   const isFinalAscension = player.realmIndex >= REALM_STAGES.length - 1;
-  const nextRealm = isFinalAscension ? undefined : getRealmByIndex(player.realmIndex + 1);
+  const nextRealm = isFinalAscension ? undefined : getRealmByIndex(player.realmIndex + 1, player.daoPathId);
   const daoPath = getDaoPathById(player.daoPathId);
   const derived = computeDerivedStats(player);
 
@@ -312,7 +312,7 @@ export function executeTribulationRound(
     },
   ];
 
-  const currentRealm = getRealmByIndex(player.realmIndex);
+  const currentRealm = getRealmByIndex(player.realmIndex, player.daoPathId);
   const region = getRegionById(player.currentRegion);
 
   // 稳固度归零：渡劫失败
@@ -515,7 +515,7 @@ export function executeTribulationRound(
       };
     }
 
-    const nextRealm = getRealmByIndex(player.realmIndex + 1);
+    const nextRealm = getRealmByIndex(player.realmIndex + 1, player.daoPathId);
     const carryQi = Math.round((player.qi - currentRealm.qiRequired) * 0.45);
     const headline = `三劫功成 · 踏入${nextRealm.name}`;
     const body = `${outcomeText} 劫云散尽、天降甘霖，你正式破入「${nextRealm.name}」！${nextRealm.flavor}${

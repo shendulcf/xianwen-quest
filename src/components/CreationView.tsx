@@ -17,6 +17,7 @@ import {
   SPIRIT_ROOTS,
   getDaoPathById,
   getRealmByIndex,
+  getRealmLadderSummary,
 } from '../../shared/world.js';
 import { getAllEncounterDefs } from '../game/encounters.js';
 
@@ -199,6 +200,9 @@ export function CreationView({
                 <p className="dao-path-passive">
                   <span>【{selectedPath.passiveTitle}】</span>
                   {selectedPath.passiveSummary}
+                </p>
+                <p className="dao-path-calamity-note">
+                  境界路线：{getRealmLadderSummary(selectedPath.id)}
                 </p>
                 <p className="dao-path-calamity-note">
                   大劫应对：{selectedPath.calamityTrait}

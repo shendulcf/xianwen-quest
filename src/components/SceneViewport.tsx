@@ -23,7 +23,7 @@ function resolveSceneMeta(
   activeEncounter: ActiveEncounter | null,
 ): { artId: SceneArtId; title: string; subtitle: string; badge: string } {
   const region = getRegionById(player.currentRegion);
-  const realm = getRealmByIndex(player.realmIndex);
+  const realm = getRealmByIndex(player.realmIndex, player.daoPathId);
 
   if (player.status === 'ascended') {
     return {
@@ -143,8 +143,10 @@ export function SceneViewport({ player, activeEncounter }: SceneViewportProps) {
               />
             </span>
             <span className="calamity-pill-sub">
-              灵气 ×{eraQiMult.toFixed(2)}
-              {stageId === 'apocalypse' && player.realmIndex < 7 ? ' · 需元婴方能镇劫' : ''}
+              修炼 ×{eraQiMult.toFixed(2)}
+              {stageId === 'apocalypse' && player.realmIndex < 7
+                ? ` · 需${getRealmByIndex(7, player.daoPathId).major}方能镇劫`
+                : ''}
             </span>
           </div>
         ) : (

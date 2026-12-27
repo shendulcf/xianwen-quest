@@ -24,6 +24,7 @@ import {
   REALM_STAGES,
   TRAVEL_PACES,
   getDaoPathById,
+  getPathCultivationTerms,
   getRealmByIndex,
   getRegionById,
   inferItemSchool,
@@ -392,8 +393,8 @@ export function applyMajorBreakthroughNatalGrowth(
   nextRealmIndex: number,
 ): { nextPlayer: PlayerState; growthNote?: string } {
   if (!player.natalItemId) return { nextPlayer: player };
-  const prevMajor = getRealmByIndex(prevRealmIndex).major;
-  const nextMajor = getRealmByIndex(nextRealmIndex).major;
+  const prevMajor = getRealmByIndex(prevRealmIndex, player.daoPathId).major;
+  const nextMajor = getRealmByIndex(nextRealmIndex, player.daoPathId).major;
   if (prevMajor === nextMajor) return { nextPlayer: player };
   const curGrowth = Math.max(0, Math.min(4, player.natalGrowth ?? 0));
   if (curGrowth >= 4) return { nextPlayer: player };
@@ -597,7 +598,7 @@ export function buildCaveEncounter(cave: CaveLegacy, player: PlayerState): Activ
       {
         id: 'cave-force',
         label: '以力破巧，直接轰碎洞府外层禁制强取宝物',
-        hint: `高风险 · 需自身修为或气运过人（当前${getRealmByIndex(player.realmIndex).name}），折损功德但有机会强夺遗宝`,
+        hint: `高风险 · 需自身修为或气运过人（当前${getRealmByIndex(player.realmIndex, player.daoPathId).name}），折损功德但有机会强夺遗宝`,
         check: { stat: 'luck', difficulty: difficulty + 8 },
         successText: `轰然一声巨响，外层古阵碎裂！你在阵法反噬前一把摄走「${relicWithSchool.name}」与灵石，虽背负些许因果业力，实力却立竿见影地暴涨。`,
         successDelta: {
@@ -898,7 +899,8 @@ export function meditateForYears(
 } {
   const opt = MEDITATION_OPTIONS.find((m) => m.years === duration) ?? MEDITATION_OPTIONS[0];
   const derived = computeDerivedStats(player);
-  const realm = getRealmByIndex(player.realmIndex);
+  const realm = getRealmByIndex(player.realmIndex, player.daoPathId);
+  const terms = getPathCultivationTerms(player.daoPathId);
   const eraMult = derived.effectiveEraQiMult;
 
   const epiphanyChance = Math.min(55, 10 + derived.comprehension * 0.35 + opt.epiphanyBonus);
@@ -953,29 +955,15 @@ export function meditateForYears(
   }
 
   const region = getRegionById(player.currentRegion);
-  const headline =
-    duration === 15
-      ? isEpiphany
-        ? '深闭十五载 · 大道顿悟'
-        : '深闭十五载 · 岁月如梭'
-      : duration === 5
-        ? isEpiphany
-          ? '中闭五载 · 灵台生花'
-          : '中闭五载 · 气海大盈'
-        : isEpiphany
-          ? '静室顿悟 · 灵台生花'
-          : '闭关吐纳 · 气海微盈';
+  const headline = terms.meditateHeadline(duration, isEpiphany);
 
   const eraNote =
     player.calamity.enabled && eraMult !== 1
-      ? `（${CALAMITY_STAGES[player.calamity.stageId].name}灵气倍率 ×${eraMult.toFixed(2)}）`
+      ? `（${CALAMITY_STAGES[player.calamity.stageId].name}修炼倍率 ×${eraMult.toFixed(2)}）`
       : '';
 
   const body =
-    (isEpiphany
-      ? `历时 ${duration} 年闭关运转周天，你对「${realm.name}」的玄机豁然贯通，灵气如鲸吞般涌入丹田！${eraNote}`
-      : `你于静室潜心吐纳 ${duration} 载，引四方灵气入体，杂念渐消，修为稳步长进。${eraNote}`) +
-    interruptionNote;
+    terms.meditateBody(duration, realm.name, isEpiphany) + eraNote + interruptionNote;
 
   const entry: ChronicleEntry = {
     id: `med-${Date.now().toString(36)}`,
@@ -999,7 +987,7 @@ export function meditateForYears(
   const timeRes = advanceWorldTime(preTimePlayer, duration);
 
   const deltaSummary = [
-    `修为 +${qiGain}`,
+    `${terms.energyLabel} +${qiGain}`,
     `心境 ${heartGain >= 0 ? '+' : ''}${heartGain}`,
     `耗时 ${duration} 年`,
   ];
@@ -1029,9 +1017,11 @@ export function getBreakthroughInfo(player: PlayerState): {
   currentRealm: ReturnType<typeof getRealmByIndex>;
   nextRealm?: ReturnType<typeof getRealmByIndex>;
 } {
-  const currentRealm = getRealmByIndex(player.realmIndex);
+  const currentRealm = getRealmByIndex(player.realmIndex, player.daoPathId);
   const isFinalAscension = player.realmIndex >= REALM_STAGES.length - 1;
-  const nextRealm = isFinalAscension ? undefined : getRealmByIndex(player.realmIndex + 1);
+  const nextRealm = isFinalAscension
+    ? undefined
+    : getRealmByIndex(player.realmIndex + 1, player.daoPathId);
   const derived = computeDerivedStats(player);
 
   const consumablePill = player.items.find((i) => i.consumable && (i.bonuses?.tribulation ?? 0) > 0);

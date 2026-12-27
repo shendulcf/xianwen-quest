@@ -121,7 +121,8 @@ export function advanceWorldTime(
   const calDelta = Math.round(options?.calamityYearsDelta ?? 0);
   const nextAge = player.age + safeYears;
   const region = getRegionById(player.currentRegion);
-  const realm = getRealmByIndex(player.realmIndex);
+  const realm = getRealmByIndex(player.realmIndex, player.daoPathId);
+  const finaleMinRealm = getRealmByIndex(CALAMITY_FINALE_MIN_REALM, player.daoPathId);
   const daoPath = getDaoPathById(player.daoPathId);
 
   let nextChronicle = [...player.chronicle];
@@ -226,7 +227,7 @@ export function advanceWorldTime(
         age: nextAge,
         regionName: region.name,
         title: '纪元崩灭 · 随界同寂',
-        summary: `三百载岁月弹指尽，苍穹崩裂、灵脉俱焚。你修至「${realm.name}」，尚不足以元婴神念逆天镇劫，终随此方天地一同归寂。唯有封存洞府遗泽，留待下一纪元有缘人开启。`,
+        summary: `岁月弹指尽，苍穹崩裂、灵脉俱焚。你修至「${realm.name}」，尚不足以「${finaleMinRealm.name}」之威逆天镇劫，终随此方天地一同归寂。唯有封存洞府遗泽，留待下一纪元有缘人开启。`,
         tone: 'peril',
       };
       nextPlayer = {
@@ -235,7 +236,7 @@ export function advanceWorldTime(
         activeTribulation: null,
         status: 'fallen',
         endingTitle: '纪元崩灭 · 随界同寂',
-        endingSummary: `大劫降临时修为止步于「${realm.name}」（未达元婴真君，无力以身镇劫）。不妨将本世珍藏封入遗府，跨越纪元赠予后来修士。`,
+        endingSummary: `大劫降临时修为止步于「${realm.name}」（未达「${finaleMinRealm.name}」，无力以身镇劫）。不妨将本世珍藏封入遗府，跨越纪元赠予后来修士。`,
         chronicle: [doomEntry, ...nextPlayer.chronicle].slice(0, 60),
       };
     }

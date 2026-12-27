@@ -98,7 +98,7 @@ export function spendDaoPoints(cost: number): ReincarnationState {
 
 /** 生成四句平生机缘判词（七言意象） */
 export function generateLifeVerse(player: PlayerState): string[] {
-  const realm = getRealmByIndex(player.realmIndex);
+  const realm = getRealmByIndex(player.realmIndex, player.daoPathId);
   const daoPath = getDaoPathById(player.daoPathId);
   const karmaCount = Object.keys(player.karmaFlags).length;
 
@@ -123,7 +123,7 @@ export function generateLifeVerse(player: PlayerState): string[] {
 }
 
 export function formatShareSummary(player: PlayerState, verse: string[]): string {
-  const realm = getRealmByIndex(player.realmIndex);
+  const realm = getRealmByIndex(player.realmIndex, player.daoPathId);
   const daoPath = getDaoPathById(player.daoPathId);
   const scenario = getCalamityScenarioById(player.calamity?.scenarioId);
   const statusLabel = player.status === 'ascended' ? (player.endingTitle || '白日飞升') : (player.endingTitle || '寿尽/陨落留芳');

@@ -18,7 +18,7 @@ const TRIAL_STYLES: CaveLegacy['trialStyle'][] = [
 ];
 
 export function CaveModal({ player, defaultFate, onClose, onPublish }: CaveModalProps) {
-  const realm = getRealmByIndex(player.realmIndex);
+  const realm = getRealmByIndex(player.realmIndex, player.daoPathId);
   const region = getRegionById(player.currentRegion);
   const selectableItems = player.items.filter((i) => !i.consumable);
   const fallbackItem = selectableItems[0] ?? player.items[0];
